@@ -30,7 +30,7 @@ test.use({
 test('scans a QR code from the camera while offline', async ({ browser }) => {
   const ctx = await browser.newContext({ permissions: ['camera'] });
   const page = await ctx.newPage();
-  await page.goto('/');
+  await page.goto('/chirrelay/');
   await expect(page.getByTestId('offline-ready')).toHaveText('Offline ready', { timeout: 15_000 });
   await ctx.setOffline(true);
   await page.reload();
@@ -49,7 +49,7 @@ test('scans a QR code from the camera while offline', async ({ browser }) => {
 test('denied camera permission explains the image fallback', async ({ browser }) => {
   const ctx = await browser.newContext(); // camera permission not granted
   const page = await ctx.newPage();
-  await page.goto('/');
+  await page.goto('/chirrelay/');
   await page.getByRole('button', { name: 'Scan with camera' }).click();
   await expect(page.getByTestId('receive-error')).toContainText(
     'Camera access was blocked. Allow the camera in your browser settings, or choose a QR image below.',

@@ -7,11 +7,11 @@ export default defineConfig({
   workers: 1,
   timeout: 30_000,
   reporter: [['list']],
-  use: { baseURL: 'http://127.0.0.1:4173', trace: 'retain-on-failure' },
+  use: { baseURL: process.env.CHIRRELAY_TEST_URL || 'http://127.0.0.1:4173', trace: 'retain-on-failure' },
   projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
-  webServer: {
+  webServer: process.env.CHIRRELAY_TEST_URL ? undefined : {
     command: 'npm run build && npx vite preview --host 127.0.0.1 --port 4173 --strictPort',
-    url: 'http://127.0.0.1:4173',
+    url: 'http://127.0.0.1:4173/chirrelay/',
     reuseExistingServer: false,
     timeout: 120_000,
   },

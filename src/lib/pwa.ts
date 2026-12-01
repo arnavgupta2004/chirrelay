@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 export function registerServiceWorker(): void {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => {
       /* Offline readiness is only reported when verified, so a failure just means "not ready". */
     });
   });
@@ -29,6 +29,17 @@ export async function isOfflineReady(): Promise<boolean> {
   if (!('serviceWorker' in navigator) || !('caches' in window)) return false;
   if (!navigator.serviceWorker.controller) return false;
   try {
+    const complete = await new Promise<boolean>((resolve) => {
+      const channel = new MessageChannel();
+      const timer = window.setTimeout(() => { channel.port1.close(); resolve(false); }, 3000);
+      channel.port1.onmessage = (event) => {
+        window.clearTimeout(timer);
+        channel.port1.close();
+        resolve(event.data === true);
+      };
+      navigator.serviceWorker.controller!.postMessage({ type: 'CHECK_OFFLINE_READY' }, [channel.port2]);
+    });
+    if (!complete) return false;
     const hits = await Promise.all(shellUrls().map((u) => caches.match(u, { ignoreVary: true })));
     return hits.every(Boolean);
   } catch {
@@ -44,10 +55,14 @@ export function useOfflineReady(): boolean {
     const check = () => void isOfflineReady().then((r) => alive && setReady(r));
     check();
     navigator.serviceWorker.addEventListener('controllerchange', check);
+    document.addEventListener('visibilitychange', check);
+    const timer = window.setInterval(check, 30_000);
     navigator.serviceWorker.ready.then(check).catch(() => undefined);
     return () => {
       alive = false;
       navigator.serviceWorker.removeEventListener('controllerchange', check);
+      document.removeEventListener('visibilitychange', check);
+      window.clearInterval(timer);
     };
   }, []);
   return ready;

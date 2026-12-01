@@ -40,7 +40,7 @@ function injectPrecache(): Plugin {
 }
 
 export default defineConfig({
-  base: './',
+  base: '/chirrelay/',
   plugins: [react(), injectPrecache()],
   build: {
     // Emit the microphone AudioWorklet as a real file (precached) instead of a data: URL,

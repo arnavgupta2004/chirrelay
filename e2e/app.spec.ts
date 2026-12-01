@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
+import { PNG } from 'pngjs';
 import { expect, test, type Page } from '@playwright/test';
 
 async function post(page: Page, name: string, body: string, kind: 'Check-in' | 'Help request' = 'Check-in') {
@@ -13,7 +14,7 @@ const card = (page: Page, text: string) => page.getByRole('listitem').filter({ h
 
 test.describe('message board (production build)', () => {
   test('creates a valid message and shows kind, time, status, id', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await expect(page.getByText('No messages yet')).toBeVisible();
     await post(page, 'Ada', 'Safe at the library.');
     const card = page.getByRole('listitem').filter({ hasText: 'Safe at the library.' });
@@ -28,7 +29,7 @@ test.describe('message board (production build)', () => {
   });
 
   test('rejects invalid input with understandable errors and focuses the first invalid field', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await page.getByRole('button', { name: 'Post to board' }).click();
     await expect(page.getByText('Enter your name or callsign.')).toBeVisible();
     await expect(page.getByText('Write a message.')).toBeVisible();
@@ -45,7 +46,7 @@ test.describe('message board (production build)', () => {
   });
 
   test('keeps messages after refresh and after closing and reopening a page', async ({ context, page }) => {
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await post(page, 'Bo', 'Need water at 5th St.', 'Help request');
     await expect(card(page, 'Need water at 5th St.')).toBeVisible();
 
@@ -55,12 +56,12 @@ test.describe('message board (production build)', () => {
 
     await page.close();
     const page2 = await context.newPage();
-    await page2.goto('/');
+    await page2.goto('/chirrelay/');
     await expect(card(page2, 'Need water at 5th St.')).toBeVisible();
   });
 
   test('can be completed using only the keyboard', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     // Tab past the skip link to the form: skip link, then radios, name, message, submit.
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Skip to messages' })).toBeFocused();
@@ -83,7 +84,7 @@ test.describe('message board (production build)', () => {
   });
 
   test('focus indicator is visible on keyboard focus', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await page.getByLabel('Name or callsign').focus();
@@ -100,7 +101,7 @@ test.describe('layout', () => {
   for (const [label, width, height] of [['320px', 320, 640], ['desktop 1280px', 1280, 800]] as const) {
     test(`no horizontal overflow or clipping at ${label}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      await page.goto('/');
+      await page.goto('/chirrelay/');
       await post(page, 'A'.repeat(40), 'W'.repeat(280));
       await expect(page.getByRole('listitem').filter({ hasText: 'WWWW' })).toBeVisible();
       const m = await page.evaluate(() => {
@@ -125,7 +126,7 @@ test.describe('layout', () => {
 
 test.describe('accessibility', () => {
   test('axe finds no violations on empty, invalid, and populated states', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     const scan = async (when: string) => {
       const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
       expect(r.violations.map((v) => `${when}: ${v.id} ${v.nodes.map((n) => n.target).join(',')}`)).toEqual([]);
@@ -139,7 +140,7 @@ test.describe('accessibility', () => {
   });
 
   test('success is announced via a polite status region', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     const region = page.getByTestId('notice');
     await expect(region).toHaveAttribute('role', 'status');
     await expect(region).toHaveAttribute('aria-live', 'polite');
@@ -150,7 +151,7 @@ test.describe('accessibility', () => {
 
   test('reduced motion disables transitions and animations', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     const d = await page.getByRole('button', { name: 'Post to board' }).evaluate((el) => {
       const s = getComputedStyle(el);
       return { td: s.transitionDuration, ad: s.animationName };
@@ -162,22 +163,32 @@ test.describe('accessibility', () => {
 
 test.describe('offline / PWA (production build)', () => {
   test('manifest is valid and linked', async ({ page, request }) => {
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', './manifest.webmanifest');
-    const res = await request.get('/manifest.webmanifest');
+    const res = await request.get('/chirrelay/manifest.webmanifest');
     const m = await res.json();
-    expect(m).toMatchObject({ name: 'Chirrelay', display: 'standalone', start_url: './' });
+    expect(m).toMatchObject({ name: 'Chirrelay', display: 'standalone', start_url: '/chirrelay/', scope: '/chirrelay/' });
+    for (const size of [192, 512]) {
+      expect(m.icons).toContainEqual({ src: `icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose: 'any' });
+      const icon = await request.get(`/chirrelay/icon-${size}.png`);
+      expect(icon.ok()).toBe(true);
+      const png = PNG.sync.read(await icon.body());
+      expect([png.width, png.height]).toEqual([size, size]);
+    }
+    const notices = await request.get('/chirrelay/THIRD-PARTY-NOTICES.txt');
+    expect(notices.ok()).toBe(true);
+    expect(await notices.text()).toContain('ggwave');
   });
 
   test('shows Offline ready only once cached and controlled; works offline; network status is separate', async ({ context, page }) => {
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     // Network indicator is independent of offline-ready.
     await expect(page.getByTestId('network-status')).toHaveText('Network: online');
     // Eventually the SW installs, claims the page, and the shell is verified in Cache Storage.
     await expect(page.getByTestId('offline-ready')).toHaveText('Offline ready', { timeout: 15_000 });
     const verified = await page.evaluate(async () => {
       const keys = await caches.keys();
-      const cache = await caches.open(keys.find((k) => k.startsWith('chirrelay-shell-'))!);
+      const cache = await caches.open(keys.find((k) => k.startsWith('chirrelay-shell:/chirrelay/:'))!);
       const urls = (await cache.keys()).map((r) => new URL(r.url).pathname);
       return { controlled: !!navigator.serviceWorker.controller, urls };
     });
@@ -208,7 +219,7 @@ test.describe('offline / PWA (production build)', () => {
     // Reopen in a fresh page, still offline.
     await page.close();
     const p2 = await context.newPage();
-    await p2.goto('/');
+    await p2.goto('/chirrelay/');
     await expect(card(p2, 'Created while offline')).toBeVisible();
 
     await context.setOffline(false);
@@ -216,13 +227,13 @@ test.describe('offline / PWA (production build)', () => {
     await expect(p2.getByTestId('network-status')).toHaveText('Network: online');
   });
 
-  test('all runtime requests are same-origin', async ({ page }) => {
+  test('all runtime requests are same-origin', async ({ page, baseURL }) => {
     const external: string[] = [];
     page.on('request', (r) => {
       const u = new URL(r.url());
-      if (u.protocol.startsWith('http') && u.origin !== 'http://127.0.0.1:4173') external.push(r.url());
+      if (u.protocol.startsWith('http') && u.origin !== new URL(baseURL!).origin) external.push(r.url());
     });
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await page.waitForLoadState('networkidle');
     expect(external).toEqual([]);
   });
@@ -232,7 +243,7 @@ test.describe('offline-ready is not claimed without a service worker', () => {
   test('with service workers blocked, the indicator says not ready', async ({ browser }) => {
     const context = await browser.newContext({ serviceWorkers: 'block' });
     const page = await context.newPage();
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await expect(page.getByTestId('offline-ready')).toHaveText('Offline not ready');
     await context.close();
   });

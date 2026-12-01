@@ -79,7 +79,7 @@ async function offlineDevice(browser: import('@playwright/test').Browser, grant 
   const ctx = await browser.newContext(grant ? { permissions: ['microphone'] } : {});
   await instrument(ctx);
   const page = await ctx.newPage();
-  await page.goto('/');
+  await page.goto('/chirrelay/');
   await expect(page.getByTestId('offline-ready')).toHaveText('Offline ready', { timeout: 15_000 });
   await ctx.setOffline(true);
   await page.reload();
@@ -130,7 +130,7 @@ test('leaving the page releases the microphone', async ({ browser }) => {
   await page.getByRole('button', { name: 'Listen with microphone' }).click();
   await expect(page.getByTestId('mic-status')).toContainText('Listening.');
   // Same-origin navigation (served from cache offline); sessionStorage keeps the counters.
-  await page.goto('/?left');
+  await page.goto('/chirrelay/?left');
   await expect(page.getByRole('heading', { name: 'Chirrelay', level: 1 })).toBeVisible();
   expect(await resources(page)).toEqual({ tracks: 1, stopped: 1, ctx: 1, closed: 1 });
   await ctx.close();

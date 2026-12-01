@@ -20,7 +20,7 @@ import { encodeWavFloat32 } from '../src/lib/wav';
 async function device(browser: Browser): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
-  await page.goto('/');
+  await page.goto('/chirrelay/');
   await expect(page.getByTestId('offline-ready')).toHaveText('Offline ready', { timeout: 15_000 });
   return { ctx, page };
 }
@@ -79,7 +79,7 @@ test.describe('sound transfer by WAV file between two offline devices', () => {
     // The ggwave chunk and the worklet are served from the cache while offline.
     const cached = await B.page.evaluate(async () => {
       const keys = await caches.keys();
-      const c = await caches.open(keys.find((k) => k.startsWith('chirrelay-shell-'))!);
+      const c = await caches.open(keys.find((k) => k.startsWith('chirrelay-shell:/chirrelay/:'))!);
       return (await c.keys()).map((r) => new URL(r.url).pathname.split('/').pop());
     });
     expect(cached.some((n) => /^ggwave-.*\.js$/.test(n!))).toBe(true);
@@ -191,7 +191,7 @@ test.describe('sound transfer by WAV file between two offline devices', () => {
 
 test.describe('sound eligibility', () => {
   test('long messages are QR-only, with the byte count explained, and still transfer by QR', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await page.getByLabel('Name or callsign').fill('Ada');
     await page.getByLabel('Message', { exact: true }).fill('x'.repeat(111));
     await expect(page.getByTestId('sound-count')).toHaveText('Sound: too long (141 / 140 bytes), QR only');
@@ -219,7 +219,7 @@ test.describe('playback', () => {
         return start.apply(this, a);
       };
     });
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await post(page, 'Ada', 'ok');
     await card(page, 'ok').getByRole('button', { name: /^Send by sound/ }).click();
     const d = page.getByRole('dialog', { name: 'Send by sound' });
@@ -253,7 +253,7 @@ test.describe('playback', () => {
       };
     });
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await post(page, 'Kay', 'kbd');
     const btn = card(page, 'kbd').getByRole('button', { name: 'Send by sound: check-in from Kay' });
     await btn.focus();
@@ -289,7 +289,7 @@ test.describe('playback', () => {
       delete (window as unknown as { AudioWorkletNode?: unknown }).AudioWorkletNode;
     });
     const page = await ctx.newPage();
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await expect(page.getByTestId('no-mic')).toHaveText('Microphone listening is not available in this browser. Decode a WAV file instead.');
     await expect(page.getByRole('button', { name: 'Listen with microphone' })).toHaveCount(0);
     await expect(page.getByLabel('Decode a sound file (WAV)')).toBeEnabled();

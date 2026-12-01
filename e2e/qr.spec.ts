@@ -9,7 +9,7 @@ import { writeFileSync } from 'node:fs';
 async function device(browser: Browser): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
-  await page.goto('/');
+  await page.goto('/chirrelay/');
   await expect(page.getByTestId('offline-ready')).toHaveText('Offline ready', { timeout: 15_000 });
   return { ctx, page };
 }
@@ -232,7 +232,7 @@ test.describe('capacity: every message the composer accepts transfers', () => {
   });
 
   test('composer refuses a multibyte message over 900 bytes, naming the byte count', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await page.getByLabel('Name or callsign').fill('Ada');
     await page.getByLabel('Message', { exact: true }).fill('水'.repeat(263));
     await expect(page.getByTestId('count')).toContainText('QR size 902 / 900 bytes');
@@ -245,7 +245,7 @@ test.describe('capacity: every message the composer accepts transfers', () => {
 
 test.describe('QR controls: keyboard, labels, layout', () => {
   test('Show QR dialog is keyboard operable and returns focus', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await post(page, 'Kay', 'Keyboard QR');
     const btn = card(page, 'Keyboard QR').getByRole('button', { name: 'Show QR for check-in from Kay' });
     await btn.focus();
@@ -261,7 +261,7 @@ test.describe('QR controls: keyboard, labels, layout', () => {
   });
 
   test('receive controls have accessible names; axe passes with the dialog open and after an error', async ({ page }, info) => {
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await expect(page.getByRole('button', { name: 'Scan with camera' })).toBeVisible();
     await expect(page.getByLabel('Choose a QR image')).toHaveAccessibleDescription('A saved Chirrelay QR image or a photo of one.');
     await post(page, 'Ada', 'axe check');
@@ -282,7 +282,7 @@ test.describe('QR controls: keyboard, labels, layout', () => {
 
   test('at 320px the dialog, QR image and receive panel fit without horizontal overflow', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await post(page, 'A'.repeat(40), 'W'.repeat(280));
     const noOverflow = () =>
       page.evaluate(() => {
@@ -312,7 +312,7 @@ test.describe('QR controls: keyboard, labels, layout', () => {
   });
 
   test('Full screen shows the QR image as the fullscreen element', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await post(page, 'Ada', 'Fullscreen QR');
     await card(page, 'Fullscreen QR').getByRole('button', { name: /^Show QR/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Share by QR' });
@@ -328,7 +328,7 @@ test.describe('QR controls: keyboard, labels, layout', () => {
     const ctx = await browser.newContext();
     await ctx.addInitScript(() => Object.defineProperty(navigator, 'mediaDevices', { value: undefined }));
     const page = await ctx.newPage();
-    await page.goto('/');
+    await page.goto('/chirrelay/');
     await expect(page.getByTestId('no-camera')).toHaveText(
       'Camera scanning is not available in this browser. Choose a QR image instead.',
     );

@@ -65,6 +65,8 @@ With the name "Ada", the message can be up to 110 ASCII characters, 36 CJK chara
 
 Automated tests, run in Chromium (Playwright) against the production build served by `vite preview`.
 
+The Pages increment runs all browser tests under `/chirrelay/`, verifies the PNG icons and notices, and tests two build releases with different chunk names. An old tab can still generate QR and WAV after the update, a reload keeps stored messages and loads the new release offline, an incomplete update keeps the working worker, and deleting a lazy sound chunk makes offline readiness false. Other sites' caches and requests remain outside the worker's scope.
+
 Board and offline shell:
 
 - Creating a valid message; rejecting invalid input with readable errors.
@@ -126,7 +128,6 @@ Unit tests (Vitest) cover validation, ID uniqueness, persistence, ordering, dedu
 - The first visit needs a network connection. Offline use works only after that.
 - The browser can clear or evict cached files and IndexedDB data (for example, when storage is low, when site data is cleared, or in private browsing). Messages can be lost.
 - No manual screen-reader testing has been done.
-- The app icon is SVG only. Some platforms want PNG icons to install.
 
 ## Planned (not built yet)
 
@@ -136,14 +137,24 @@ Unit tests (Vitest) cover validation, ID uniqueness, persistence, ordering, dedu
 
 The target demo is three disconnected devices relaying a short message. It has not been run on real devices.
 
+## Deployment and device testing
+
+GitHub Pages builds the lockfile with `npm ci` and `npm run build`, then deploys `dist/` using GitHub's Pages artifact and deployment actions. In the repository's **Settings → Pages → Build and deployment**, the source must be **GitHub Actions**. Pushes to `main` and manual workflow runs deploy the prototype; no secrets are required.
+
+The production base, manifest start URL, and service-worker scope are `/chirrelay/`. The worker intercepts only this path and uses caches named for that scope. A release installs only when every precached file succeeds. It activates immediately and serves the new shell on reload, while retaining older assets for open tabs that still use earlier chunks. It never deletes IndexedDB messages or other apps' caches. Older shell caches accumulate until browser eviction or a user clears site data; clearing site data can also delete messages.
+
+Follow [the real-device test](docs/device-test.md) for two-device sound/QR trials and the three-device relay. Results are intentionally blank until a person runs them. The app remains a prototype: physical acoustic transfer, physical camera scanning, and mobile browser behavior are untested.
+
+PNG installation icons (192 and 512 pixels) are rasterized locally from `public/icon.svg`, matching the interface's amber signal mark and dark background. To regenerate them with the Playwright Chromium browser installed, run `node scripts/generate-icons.mjs`.
+
 ## Run locally
 
-Requires Node.js 20 or newer.
+Requires Node.js 22.12 or newer (the workflow uses Node.js 22).
 
 ```sh
 git clone https://github.com/arnavgupta2004/chirrelay.git
 cd chirrelay
-npm install
+npm ci
 npm run dev
 ```
 
@@ -151,17 +162,17 @@ Open the URL Vite prints (usually http://localhost:5173). The service worker is 
 
 ```sh
 npm run build    # type-check and production build into dist/
-npm run preview  # serve the production build (http://localhost:4173)
+npm run preview  # open http://localhost:4173/chirrelay/
 ```
 
-Camera access needs a secure context: `localhost`, `127.0.0.1`, or HTTPS. To try QR transfer between two real devices, serve the build over HTTPS on your local network.
+Camera access needs a secure context: `localhost`, `127.0.0.1`, or HTTPS.
 
 Tests:
 
 ```sh
 npm test                          # unit tests
 npx playwright install chromium   # once, to download the test browser
-npm run test:e2e                  # builds, serves dist/ and runs browser tests
+npm run test:e2e                   # builds, serves /chirrelay/ and runs browser tests
 ```
 
 ## Project layout
