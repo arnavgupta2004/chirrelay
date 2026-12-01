@@ -1,10 +1,22 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { createMessage, LIMITS, type FieldErrors, type Message, type MessageKind } from './lib/message';
+import {
+  charCount,
+  createMessage,
+  LIMITS,
+  normalizeAuthor,
+  normalizeBody,
+  type FieldErrors,
+  type Message,
+  type MessageKind,
+} from './lib/message';
+import { draftPacketSize } from './lib/packet-format';
 import { MessageStore } from './lib/store';
 import { useOfflineReady, useOnline } from './lib/pwa';
+import { receiveBytes } from './lib/receive';
+import { QrDialog } from './components/QrDialog';
+import { ReceivePanel } from './components/ReceivePanel';
 
 const KIND_LABEL: Record<MessageKind, string> = { checkin: 'Check-in', help: 'Help request' };
-const STATUS_LABEL = { local: 'Saved on this device only' } as const;
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -20,6 +32,7 @@ export default function App() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [saveError, setSaveError] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [sharing, setSharing] = useState<Message | null>(null);
 
   const authorRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -82,8 +95,22 @@ export default function App() {
     [kind, author, body, store],
   );
 
+  const onBytes = useCallback(
+    async (bytes: Uint8Array) => {
+      if (!store) throw new Error('Storage unavailable');
+      const outcome = await receiveBytes(store, bytes);
+      if (outcome.type === 'added') setMessages(await store.list());
+      return outcome;
+    },
+    [store],
+  );
+
   const authorErr = `${uid}-author-err`;
   const bodyErr = `${uid}-body-err`;
+  const bodyChars = charCount(normalizeBody(body));
+  const packetSize = draftPacketSize(kind, normalizeAuthor(author), normalizeBody(body));
+  const overChars = bodyChars > LIMITS.bodyMax;
+  const overBytes = packetSize > LIMITS.packetMaxBytes;
 
   return (
     <>
@@ -93,7 +120,7 @@ export default function App() {
         <h1>Chirrelay</h1>
         <p className="lede">
           Post a short check-in or help request. It is stored on this device and kept after you
-          refresh.
+          refresh. Pass messages to other devices by QR code.
         </p>
         <ul className="badges" aria-label="App status">
           <li data-testid="network-status" className={online ? 'badge' : 'badge warn'}>
@@ -104,7 +131,7 @@ export default function App() {
           </li>
         </ul>
         <p className="disclaimer" role="note">
-          Not for emergencies. Call your local emergency number. Nothing here is sent to anyone yet.
+          Not for emergencies. Call your local emergency number. Messages only move when someone shares a QR code.
         </p>
       </header>
 
@@ -156,8 +183,14 @@ export default function App() {
                 aria-describedby={`${uid}-count${errors.body ? ' ' + bodyErr : ''}`}
                 onChange={(e) => setBody(e.target.value)}
               />
-              <p id={`${uid}-count`} className={body.trim().length > LIMITS.bodyMax ? 'count over' : 'count'}>
-                {body.trim().length} / {LIMITS.bodyMax}
+              <p id={`${uid}-count`} className="count" data-testid="count">
+                <span className={overChars ? 'over' : undefined}>
+                  {bodyChars} / {LIMITS.bodyMax} characters
+                </span>
+                {' · '}
+                <span className={overBytes ? 'over' : undefined}>
+                  QR size {packetSize} / {LIMITS.packetMaxBytes} bytes
+                </span>
               </p>
               {errors.body && <p id={bodyErr} className="err">{errors.body}</p>}
             </div>
@@ -170,6 +203,8 @@ export default function App() {
           </div>
         </section>
 
+        <ReceivePanel disabled={loading || !store} onBytes={onBytes} />
+
         <section id="board" aria-labelledby={`${uid}-board`} className="panel" tabIndex={-1}>
           <h2 id={`${uid}-board`}>Board ({messages.length})</h2>
           {loading && <p role="status">Loading messages…</p>}
@@ -179,20 +214,49 @@ export default function App() {
           )}
           <ul className="cards">
             {messages.map((m) => (
-              <li key={m.id} className={`card ${m.kind}`}>
+              <li key={m.id} className={`card ${m.kind}`} data-origin={m.origin}>
                 <div className="meta">
                   <strong>{KIND_LABEL[m.kind]}</strong>
                   <time dateTime={m.createdAt}>{timeFmt.format(new Date(m.createdAt))}</time>
                 </div>
                 <p className="msg">{m.body}</p>
-                <p className="by">From {m.author}</p>
-                <p className="status">Status: {STATUS_LABEL[m.status]}</p>
+                <p className="by">
+                  From <bdi>{m.author}</bdi>
+                </p>
+                {m.origin === 'received' ? (
+                  <p className="origin">
+                    Received by QR
+                    {m.receivedAt && (
+                      <>
+                        {' '}
+                        on <time dateTime={m.receivedAt}>{timeFmt.format(new Date(m.receivedAt))}</time>
+                      </>
+                    )}
+                    . Author name not verified.
+                  </p>
+                ) : (
+                  <p className="origin">Created on this device.</p>
+                )}
                 <p className="id">ID {m.id}</p>
+                <button
+                  type="button"
+                  className="btn btn-card"
+                  aria-label={`Show QR for ${KIND_LABEL[m.kind].toLowerCase()} from ${m.author}`}
+                  onClick={() => setSharing(m)}
+                >
+                  Show QR
+                </button>
               </li>
             ))}
           </ul>
         </section>
       </main>
+
+      <QrDialog
+        message={sharing}
+        kindLabel={sharing ? KIND_LABEL[sharing.kind] : ''}
+        onClose={() => setSharing(null)}
+      />
     </>
   );
 }

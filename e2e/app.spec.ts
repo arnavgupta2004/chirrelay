@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 async function post(page: Page, name: string, body: string, kind: 'Check-in' | 'Help request' = 'Check-in') {
-  await page.getByLabel(kind).check();
+  await page.getByLabel(kind, { exact: true }).check();
   await page.getByLabel('Name or callsign').fill(name);
   await page.getByLabel('Message', { exact: true }).fill(body);
   await page.getByRole('button', { name: 'Post to board' }).click();
@@ -20,7 +20,7 @@ test.describe('message board (production build)', () => {
     await expect(card).toBeVisible();
     await expect(card).toContainText('Check-in');
     await expect(card).toContainText('From Ada');
-    await expect(card).toContainText('Status: Saved on this device only');
+    await expect(card).toContainText('Created on this device.');
     await expect(card.locator('time')).toHaveAttribute('datetime', /^\d{4}-\d\d-\d\dT/);
     await expect(card).toContainText(/ID [0-9a-f-]{36}/);
     await expect(page.getByTestId('notice')).toContainText('posted and saved');

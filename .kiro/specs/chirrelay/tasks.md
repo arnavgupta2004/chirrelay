@@ -26,15 +26,33 @@
   - Not done: no manual screen-reader testing.
 - [x] 12. Test-only bug noted: `getByText(body)` matched the textarea (React mirrors its value into text content), so tests reloaded before the save finished. Tests now wait for the saved card.
 
+## Increment 3: QR transfer (see design.md "QR transfer")
+
+- [x] 13. Packet v1 encode/decode with strict validation and 900-byte limit; unit tests (AC1, AC2, AC6)
+  - Measured: short message 133 bytes (QR version 8); 40 + 280 ASCII 430 bytes (v16); worst-case escaped ASCII 750 bytes (v22); limit 900 bytes (v24, 113×113 modules), all at error correction M.
+- [x] 14. Composer enforces the packet byte limit with a live byte counter (AC2)
+  - Character limits now count code points, so an emoji is one character. C1 controls and unpaired surrogates are removed.
+- [x] 15. `origin`/`receivedAt` on records; `importPacket` with added/duplicate/conflict; unit tests (AC4, AC5)
+- [x] 16. "Show QR" dialog with full-size image, "Save QR image" and "Full screen" (AC1, AC8)
+- [x] 17. "Receive a message": camera scanning where supported, image-file fallback, all states (AC6, AC7, AC8)
+- [x] 18. Browser tests (AC1 to AC8). All pass; the QR and camera specs also passed 3 consecutive repeats (42/42).
+  - Two independent offline contexts: Unicode help request A to B by saved PNG, kept after reload, re-shared bytes identical, A sees a duplicate.
+  - Duplicate, conflict (stored record kept), 8 malformed codes plus no-QR image and non-image file, HTML shown as text.
+  - Capacity: 430, 750 and 899-byte packets transfer; 902 bytes refused in the composer.
+  - Camera: Chromium fake capture device with a QR video, while offline. Permission not granted shows the fallback message. Requires the full Chromium channel; the headless shell returns NotSupportedError.
+  - Keyboard: dialog opens with Enter, Escape closes it, focus returns. axe clean with the dialog open and after a receive error. 320 px fits.
+  - Test bugs fixed along the way: `getByLabel('Check-in')` also matched the new "Show QR for check-in…" buttons (now exact), and the board count included header badges.
+
+Not verified: real phones, physical cameras, and the 5-second transfer target (R5.6). See task 19.
+
 ## Future (not started; do not describe as working)
 
-- [ ] 13. QR transfer: encode/decode message payload, scan UI, validate and dedupe on receive (R5)
-- [ ] 14. QR manual two-phone test, record results (R5)
-- [ ] 15. Acoustic transfer spike: Web Audio FSK encode/decode with CRC (R6)
-- [ ] 16. Acoustic 20-trial test at 1 m, record results (R6)
-- [ ] 17. Relay: hop count, forward stored messages, dedupe on receive (R7)
-- [ ] 18. Three-device offline demo A to B to C (R7)
-- [ ] 19. Acknowledgement records and `acknowledged` status (R8)
-- [ ] 20. Browser tests in Firefox and WebKit; testing on real mobile devices
-- [ ] 21. Manual screen-reader testing (NVDA, VoiceOver, TalkBack)
-- [ ] 22. Raster PNG icons (192/512) for broader install support
+- [ ] 19. QR manual test between two real phones with real cameras, record results (R5)
+- [ ] 20. Acoustic transfer spike: Web Audio FSK encode/decode with CRC (R6)
+- [ ] 21. Acoustic 20-trial test at 1 m, record results (R6)
+- [ ] 22. Relay hop limit (needs packet v2) (R7)
+- [ ] 23. Three-device offline demo A to B to C on real devices (R7)
+- [ ] 24. Acknowledgement records and `acknowledged` status (R8)
+- [ ] 25. Browser tests in Firefox and WebKit; testing on real mobile devices
+- [ ] 26. Manual screen-reader testing (NVDA, VoiceOver, TalkBack)
+- [ ] 27. Raster PNG icons (192/512) for broader install support

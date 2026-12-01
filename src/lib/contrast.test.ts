@@ -23,6 +23,8 @@ const pairs: [string, string, string][] = [
   ['ok text on banner', v('ok'), '#15140f'],
   ['error text on panel', v('bad'), v('panel')],
   ['error text on banner', v('bad'), '#15140f'],
+  ['info text on banner', v('text'), '#15140f'],
+  ['file input text on page', v('text'), v('case')],
   ['input text on paper', v('ink'), v('paper')],
   ['card text on paper', v('ink'), v('paper')],
   ['help heading on paper', v('help'), v('paper')],

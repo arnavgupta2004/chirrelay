@@ -46,6 +46,8 @@ describe('createMessage', () => {
     if (r.ok) {
       expect(r.message.createdAt).toBe('2026-12-01T10:00:00.000Z');
       expect(r.message.status).toBe('local');
+      expect(r.message.origin).toBe('created');
+      expect(r.message.receivedAt).toBeUndefined();
       expect(isMessage(r.message)).toBe(true);
     }
   });
@@ -69,7 +71,22 @@ describe('isMessage', () => {
     expect(isMessage(null)).toBe(false);
     expect(isMessage({ id: 'x' })).toBe(false);
     expect(
-      isMessage({ id: 'x', kind: 'help', author: 'a', body: 'b', createdAt: 'nope', status: 'local' }),
+      isMessage({ id: 'x', kind: 'help', author: 'a', body: 'b', createdAt: 'nope', status: 'local', origin: 'created' }),
     ).toBe(false);
+  });
+
+  it('requires a receive time for received messages and none for created ones', () => {
+    const r = { id: 'x', kind: 'help', author: 'a', body: 'b', createdAt: '2026-12-01T10:00:00.000Z', status: 'local' };
+    expect(isMessage({ ...r, origin: 'received' })).toBe(false);
+    expect(isMessage({ ...r, origin: 'received', receivedAt: '2026-12-01T11:00:00.000Z' })).toBe(true);
+    expect(isMessage({ ...r, origin: 'created', receivedAt: '2026-12-01T11:00:00.000Z' })).toBe(false);
+    expect(isMessage({ ...r, origin: 'elsewhere' })).toBe(false);
+  });
+});
+
+describe('normalization', () => {
+  it('strips C1 controls and unpaired surrogates, keeps valid emoji', () => {
+    const r = validateInput({ kind: 'checkin', author: 'A\u0085da', body: 'x\ud800y 🙂' });
+    expect(r.ok && r.value).toEqual({ kind: 'checkin', author: 'Ada', body: 'xy 🙂' });
   });
 });

@@ -55,13 +55,17 @@ User story: As a community member, I want to post a short check-in or help reque
 
 1. Adding a message whose `id` already exists changes nothing and reports that it was not added.
 2. After adding the same ID twice, the store holds exactly 1 record and its content equals the first one added.
-3. [Future] Deduplication also applies to messages received over QR, sound, or relay.
+3. Deduplication also applies to messages received by QR (increment 3). Sound and relay are future.
+4. If a received message has a stored ID but different content, the stored record is kept and a conflict is reported.
 
-## R5. QR transfer [Future]
+## R5. QR transfer [Implemented, increment 3]
 
-1. A message under 280 body characters encodes into one or more QR codes that another device decodes into an identical message (same `id`, `createdAt`, `body`, `author`, `kind`).
-2. Received messages are validated by R1 rules and deduplicated by R4 before saving.
-3. Target: transfer of a maximum-size message in 5 seconds or less in a manual test with two phones.
+1. Every message the composer accepts encodes into a single QR code that another device decodes into an identical message (same `id`, `createdAt`, `body`, `author`, `kind`). Packet format and limits are in design.md.
+2. The composer refuses a message whose UTF-8 packet is over 900 bytes and says so.
+3. Received packets are validated strictly (version, field types and bounds, UUID, timestamp, type, size) and deduplicated by R4 before saving.
+4. Received messages are marked as received, with no claim that the author is verified, and can be shared again by QR.
+5. Receiving works by camera where the browser supports it, and by choosing an image file otherwise. Decoding happens on the device.
+6. [Untested] Target: transfer of a maximum-size message in 5 seconds or less in a manual test with two phones.
 
 ## R6. Acoustic transfer [Future]
 

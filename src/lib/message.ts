@@ -1,8 +1,12 @@
+import { draftPacketSize, MAX_PACKET_BYTES } from './packet-format';
+
 export const KINDS = ['checkin', 'help'] as const;
 export type MessageKind = (typeof KINDS)[number];
 
-/** "local" = saved on this device only. Relay/ack statuses are planned, not implemented. */
+/** "local" = stored on this device. Relay/ack statuses are planned, not implemented. */
 export type MessageStatus = 'local';
+/** Where this device got the message. Local metadata, never transferred. */
+export type MessageOrigin = 'created' | 'received';
 
 export interface Message {
   id: string;
@@ -11,6 +15,8 @@ export interface Message {
   body: string;
   createdAt: string; // ISO 8601 UTC
   status: MessageStatus;
+  origin: MessageOrigin;
+  receivedAt?: string; // ISO 8601 UTC, only for received messages
 }
 
 export interface MessageInput {
@@ -19,7 +25,7 @@ export interface MessageInput {
   body: string;
 }
 
-export const LIMITS = { authorMax: 40, bodyMax: 280 } as const;
+export const LIMITS = { authorMax: 40, bodyMax: 280, packetMaxBytes: MAX_PACKET_BYTES } as const;
 
 export type FieldErrors = Partial<Record<keyof MessageInput, string>>;
 
@@ -27,28 +33,60 @@ export type ValidationResult =
   | { ok: true; value: { kind: MessageKind; author: string; body: string } }
   | { ok: false; errors: FieldErrors };
 
-// Strip control characters (except newline in body) and normalize whitespace.
+// C0 controls except tab and newline, DEL, and C1 controls.
 // eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F]/g;
+const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g;
+// Unpaired UTF-16 surrogates cannot be encoded as UTF-8 and would change in transfer.
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+export function normalizeAuthor(s: string): string {
+  return s.replace(LONE_SURROGATE, '').replace(CONTROL, '').replace(/\s+/g, ' ').trim();
+}
+
+export function normalizeBody(s: string): string {
+  return s.replace(LONE_SURROGATE, '').replace(/\r\n?/g, '\n').replace(CONTROL, '').trim();
+}
+
+/** Length in Unicode code points, so an emoji counts as one character. */
+export function charCount(s: string): number {
+  let n = 0;
+  for (const _ of s) n++;
+  return n;
+}
+
+export function isKind(k: unknown): k is MessageKind {
+  return typeof k === 'string' && (KINDS as readonly string[]).includes(k);
+}
 
 export function validateInput(input: MessageInput): ValidationResult {
   const errors: FieldErrors = {};
   const kind = String(input.kind ?? '');
-  const author = String(input.author ?? '').replace(CONTROL, '').replace(/\s+/g, ' ').trim();
-  const body = String(input.body ?? '').replace(/\r\n?/g, '\n').replace(CONTROL, '').trim();
+  const author = normalizeAuthor(String(input.author ?? ''));
+  const body = normalizeBody(String(input.body ?? ''));
 
-  if (!(KINDS as readonly string[]).includes(kind)) {
+  if (!isKind(kind)) {
     errors.kind = 'Choose check-in or help request.';
   }
-  if (author.length === 0) {
+  const authorLen = charCount(author);
+  if (authorLen === 0) {
     errors.author = 'Enter your name or callsign.';
-  } else if (author.length > LIMITS.authorMax) {
+  } else if (authorLen > LIMITS.authorMax) {
     errors.author = `Name must be ${LIMITS.authorMax} characters or fewer.`;
   }
-  if (body.length === 0) {
+  const bodyLen = charCount(body);
+  if (bodyLen === 0) {
     errors.body = 'Write a message.';
-  } else if (body.length > LIMITS.bodyMax) {
+  } else if (bodyLen > LIMITS.bodyMax) {
     errors.body = `Message must be ${LIMITS.bodyMax} characters or fewer.`;
+  }
+
+  if (!errors.author && !errors.body && isKind(kind)) {
+    const size = draftPacketSize(kind, author, body);
+    if (size > LIMITS.packetMaxBytes) {
+      errors.body =
+        `Too long to share by QR: ${size} of ${LIMITS.packetMaxBytes} bytes. ` +
+        'Emoji and non-Latin letters take more space. Shorten the message.';
+    }
   }
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
@@ -68,9 +106,11 @@ export function createMessage(
   if (!result.ok) return result;
   return {
     ok: true,
-    message: { id, ...result.value, createdAt: now.toISOString(), status: 'local' },
+    message: { id, ...result.value, createdAt: now.toISOString(), status: 'local', origin: 'created' },
   };
 }
+
+const isIsoDate = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 
 export function isMessage(value: unknown): value is Message {
   if (typeof value !== 'object' || value === null) return false;
@@ -78,12 +118,20 @@ export function isMessage(value: unknown): value is Message {
   return (
     typeof m.id === 'string' &&
     m.id.length > 0 &&
-    typeof m.kind === 'string' &&
-    (KINDS as readonly string[]).includes(m.kind) &&
+    isKind(m.kind) &&
     typeof m.author === 'string' &&
     typeof m.body === 'string' &&
-    typeof m.createdAt === 'string' &&
-    !Number.isNaN(Date.parse(m.createdAt)) &&
-    m.status === 'local'
+    isIsoDate(m.createdAt) &&
+    m.status === 'local' &&
+    (m.origin === 'created' || (m.origin === 'received' && isIsoDate(m.receivedAt))) &&
+    (m.origin === 'received' || m.receivedAt === undefined)
   );
+}
+
+/** True if both have the same immutable (transferred) content. */
+export function sameContent(
+  a: Pick<Message, 'id' | 'kind' | 'author' | 'body' | 'createdAt'>,
+  b: Pick<Message, 'id' | 'kind' | 'author' | 'body' | 'createdAt'>,
+): boolean {
+  return a.id === b.id && a.kind === b.kind && a.author === b.author && a.body === b.body && a.createdAt === b.createdAt;
 }

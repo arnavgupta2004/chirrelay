@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import { isMessage, type Message } from './message';
+import { isMessage, sameContent, type Message } from './message';
+import type { ValidPacket } from './packet';
 
 interface ChirrelayDB extends DBSchema {
   messages: {
@@ -11,6 +12,17 @@ interface ChirrelayDB extends DBSchema {
 
 export const DB_NAME = 'chirrelay';
 export const DB_VERSION = 1;
+
+export type ImportResult =
+  | { result: 'added'; message: Message }
+  | { result: 'duplicate'; message: Message }
+  | { result: 'conflict'; message: Message };
+
+/** Records saved before increment 3 have no origin; they were all created on this device. */
+function upgradeRecord(r: unknown): unknown {
+  if (typeof r === 'object' && r !== null && !('origin' in r)) return { ...r, origin: 'created' };
+  return r;
+}
 
 export class MessageStore {
   private constructor(private db: IDBPDatabase<ChirrelayDB>) {}
@@ -39,10 +51,42 @@ export class MessageStore {
     return true;
   }
 
+  /**
+   * Saves a validated packet received from another device. Never overwrites:
+   * same ID and content is a duplicate; same ID with different content is a conflict.
+   */
+  async importPacket(packet: ValidPacket, now: Date = new Date()): Promise<ImportResult> {
+    const tx = this.db.transaction('messages', 'readwrite');
+    const raw = await tx.store.get(packet.id);
+    if (raw) {
+      await tx.done;
+      const existing = upgradeRecord(raw) as Message;
+      return { result: sameContent(existing, packet) ? 'duplicate' : 'conflict', message: existing };
+    }
+    const message: Message = {
+      ...packet,
+      status: 'local',
+      origin: 'received',
+      receivedAt: now.toISOString(),
+    };
+    if (!isMessage(message)) {
+      tx.abort();
+      throw new Error('Invalid message record');
+    }
+    await tx.store.add(message);
+    await tx.done;
+    return { result: 'added', message };
+  }
+
+  async get(id: string): Promise<Message | undefined> {
+    const r = upgradeRecord(await this.db.get('messages', id));
+    return isMessage(r) ? r : undefined;
+  }
+
   /** All messages, newest first. Malformed stored records are skipped. */
   async list(): Promise<Message[]> {
     const all = await this.db.getAllFromIndex('messages', 'by-createdAt');
-    return all.filter(isMessage).reverse();
+    return all.map(upgradeRecord).filter(isMessage).reverse();
   }
 
   async count(): Promise<number> {
