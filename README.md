@@ -2,6 +2,8 @@
 
 An offline, store-and-forward community message board that revives the bulletin board system and the acoustic modem. Built for Kiroween 2026, Resurrection category.
 
+Test the deployed prototype at **https://arnavgupta2004.github.io/chirrelay/**. Wait for **Offline ready** before disconnecting. Real-device sound and camera transfer have not yet been tested.
+
 > **Prototype disclaimer.** Chirrelay is an experiment in community coordination. It is not a replacement for emergency services. In an emergency, call your local emergency number. Do not rely on this software for safety.
 
 ## Implemented

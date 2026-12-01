@@ -164,7 +164,7 @@ test.describe('accessibility', () => {
 test.describe('offline / PWA (production build)', () => {
   test('manifest is valid and linked', async ({ page, request }) => {
     await page.goto('/chirrelay/');
-    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', './manifest.webmanifest');
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/chirrelay/manifest.webmanifest');
     const res = await request.get('/chirrelay/manifest.webmanifest');
     const m = await res.json();
     expect(m).toMatchObject({ name: 'Chirrelay', display: 'standalone', start_url: '/chirrelay/', scope: '/chirrelay/' });
@@ -215,6 +215,9 @@ test.describe('offline / PWA (production build)', () => {
     await page.reload();
     await expect(card(page, 'Created while offline')).toBeVisible();
     await expect(card(page, 'Saved while online')).toBeVisible();
+    await page.goto('/chirrelay/relay/check?trial=1');
+    await expect(card(page, 'Created while offline')).toBeVisible();
+    await expect(page.getByTestId('offline-ready')).toHaveText('Offline ready');
 
     // Reopen in a fresh page, still offline.
     await page.close();

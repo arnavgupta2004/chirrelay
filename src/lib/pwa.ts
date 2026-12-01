@@ -11,7 +11,7 @@ export function registerServiceWorker(): void {
 
 /** URLs of the files this page needs to start: the page itself plus its scripts and stylesheets. */
 function shellUrls(): string[] {
-  const urls = new Set<string>([new URL('./', document.baseURI).href]);
+  const urls = new Set<string>([new URL(import.meta.env.BASE_URL, window.location.origin).href]);
   document
     .querySelectorAll<HTMLScriptElement>('script[src]')
     .forEach((s) => urls.add(s.src));
