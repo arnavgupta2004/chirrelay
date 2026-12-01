@@ -20,6 +20,7 @@
   },
   "homepage": "https://github.com/arnavgupta2004/chirrelay#readme",
   "dependencies": {
+    "ggwave": "0.4.0",
     "idb": "^8.0.4",
     "jsqr": "^1.4.0",
     "qrcode": "^1.5.4",

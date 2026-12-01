@@ -11,10 +11,11 @@ An offline, store-and-forward community message board that revives the bulletin 
 - Each message has a UUID and a creation time, and shows whether it was created on this device or received by QR.
 - Messages are stored in the browser's IndexedDB. Adding an existing ID never overwrites it.
 - **QR transfer.** Every message has a "Show QR" button that opens a dialog with the code, "Save QR image" and "Full screen". "Receive a message" scans with the camera, or reads a chosen image file in browsers without camera access or permission. Received messages can be shared again by QR.
-- Imports are validated strictly. A repeated code is reported as a duplicate. A code whose ID is already stored with different content is reported as a conflict, and the stored message is kept.
+- **Sound transfer (short messages).** Messages whose sound packet is 140 bytes or less (113 bytes for the name and message together, e.g. 110 ASCII characters with a 3-letter name) have a "Send by sound" button. It plays an audible data signal made with [ggwave](https://github.com/ggerganov/ggwave), only after you press "Play sound", and can be cancelled. "Save sound as WAV" saves the exact signal. "Receive by sound" offers **Listen with microphone** and, separately, **Decode a sound file (WAV)**. The composer and each message show whether it fits in sound; longer messages stay QR-only.
+- Imports are validated strictly, by QR or sound alike. A repeated message is reported as a duplicate, also when it arrives by the other transport. A message whose ID is already stored with different content is reported as a conflict, and the stored message is kept.
 - Installable web app: manifest and a service worker that caches the app shell, including the QR libraries.
 - "Offline ready" indicator, shown only when a service worker controls the page and the shell files are in the cache. A separate indicator shows network status.
-- All fonts, scripts, styles and assets are local. QR codes are made and read on the device. The app makes no third-party requests and sends message contents nowhere.
+- All fonts, scripts, styles and assets are local, including the ggwave WASM (embedded in its JavaScript chunk) and the microphone AudioWorklet. QR codes and sound signals are made and decoded on the device. The app makes no third-party requests and sends message contents nowhere. Microphone audio is not recorded or stored.
 
 ## QR protocol (version 1)
 
@@ -42,6 +43,24 @@ Every all-ASCII message the composer accepts fits. Text with emoji or non-Latin 
 
 Full details: `.kiro/specs/chirrelay/design.md`, section "QR transfer".
 
+## Sound protocol (version 1)
+
+Sound uses ggwave 0.4.0 (MIT), protocol `AUDIBLE_FAST`, 48 kHz. ggwave carries at most **140 bytes** and silently cuts longer input to 140, so Chirrelay refuses anything longer before encoding.
+
+The sound packet is binary and carries the same immutable fields as the QR packet:
+
+`0xC1` (magic + version 1) · type (1 byte) · ID (16 bytes) · creation time in ms (6 bytes) · author length (1 byte) · author · body · CRC-16 (2 bytes)
+
+That is 27 bytes of overhead, leaving **113 bytes for the name and message together**. Decoding rebuilds the QR packet and runs the same validator, so a message keeps the same ID and exact content by either transport.
+
+| Content | Sound packet | Audio length |
+| --- | --- | --- |
+| Name "Ada", message "hi" | 32 bytes | 2.73 s (measured) |
+| Name "Zoë", "Need 2 jugs ✓ 水 🙂" | 55 bytes | 4.14 s (measured) |
+| Largest allowed | 140 bytes | 9.26 s (measured) |
+
+With the name "Ada", the message can be up to 110 ASCII characters, 36 CJK characters or 27 emoji.
+
 ## Verified
 
 Automated tests, run in Chromium (Playwright) against the production build served by `vite preview`.
@@ -65,16 +84,41 @@ QR transfer, using two independent browser contexts (separate storage and servic
 - Camera: with Chromium's fake camera device playing a video of a QR code, "Scan with camera" decodes it while offline, saves the message and releases the camera. With camera permission not granted, the app says access was blocked and points to the image fallback. When `navigator.mediaDevices` is missing, only the image fallback is offered.
 - The Show QR dialog opens with Enter, has focus inside, closes with Escape and returns focus to its button. "Full screen" makes the QR image the fullscreen element. The receive controls have accessible names and descriptions. At 320 px the dialog and receive panel fit with no horizontal overflow, and the QR image is about 266 px wide.
 
+Sound transfer. These are three different levels of testing, and only the first two have been done.
+
+1. **WAV decoding (real generated waveform, from a file).** Two independent browser contexts, both offline after one online load:
+   - A posts a Unicode help request ("Água ✓ 水 🙂 at gym" from "Zoë") and saves its WAV through "Save sound as WAV". The file is 32-bit float at 48 kHz, and the real library decodes it to the same packet in Node.
+   - B loads the WAV, shows "Received from a sound file" and "Author name not verified", and keeps the message after an offline reload.
+   - B re-shares it by QR and A reports "You already have this message". Loading the WAV again on B is also a duplicate.
+   - A forged WAV with the same ID and different text is a conflict, and the original stays.
+   - Each of these is rejected with a reason and nothing saved: unsupported version 2, damaged checksum, another app's ggwave data, a 160-byte payload that the library truncated, a 1 kHz tone, silence, a non-WAV file, and a file longer than 30 s.
+   - HTML in a sound message is shown as text.
+   - Unit tests also decode the signal after 16-bit quantization, resampling to 44.1 kHz, added noise and leading silence.
+2. **Simulated microphone.** Chromium's fake audio input plays a generated 16-bit WAV as if it were the microphone, while offline:
+   - "Listen with microphone" shows "Signal detected", then receives the message as "Received by microphone". Listening again gives a duplicate.
+   - Instrumented counts show one microphone track stopped and one audio context closed on success, on "Stop listening", and when leaving the page.
+   - Denied permission is explained, and the WAV option stays available.
+   - While listening, "Play sound" is disabled. While playing, "Listen with microphone" is disabled.
+   - The ggwave chunk and the worklet are in the offline cache and work after an offline reload.
+3. **Real speaker to microphone: not tested.** No sound has been played through a speaker and picked up by a physical microphone.
+
+Playback (headless Chromium audio output): nothing plays before "Play sound"; status and "Cancel sound" work; when it ends the app says "This does not confirm the message arrived"; Escape closes the dialog, returns focus and closes the audio context. When AudioWorklet is missing, only the WAV option is offered.
+
 Accessibility checks:
 
-- axe-core reports no WCAG 2.0/2.1 A or AA violations in the empty, invalid and populated states, with the QR dialog open, and after a receive error.
+- axe-core reports no WCAG 2.0/2.1 A or AA violations in the empty, invalid and populated states, with the QR dialog open, after a receive error, and with the sound dialog open at 320 px.
 - A visible focus outline of at least 3 px; polite live regions for success; alerts for errors and conflicts; no transitions or animations under reduced motion.
 - Color contrast is calculated from the actual CSS values (`src/lib/contrast.test.ts`). Every normal text pair is at least 6.00:1.
 
-Unit tests (Vitest) cover validation, ID uniqueness, persistence, ordering, dedup, legacy records, the packet format, every strict-decoding rule, capacity boundaries, and import outcomes (added, duplicate, conflict).
+Unit tests (Vitest) cover validation, ID uniqueness, persistence, ordering, dedup, legacy records, the QR and sound packet formats, every strict-decoding rule, capacity boundaries, the WAV reader and writer, real ggwave encode/decode round trips, and import outcomes (added, duplicate, conflict) across transports.
 
 ## Limitations
 
+- **Sound has not been tested between real devices.** Speaker and microphone quality, distance, volume, room echo, background noise, phone audio processing, Bluetooth audio and screen-off behaviour are all untested. The 18-of-20 trial target in the requirements has not been attempted. Expect real-world reliability to be lower than in the simulated tests.
+- Sound carries one short message per transmission (140-byte packet, about 9 s at most). There is no multipart sound; longer messages need QR.
+- Sound is audible and anyone nearby with Chirrelay can receive it. It is not private.
+- The sound library on npm (ggwave 0.4.0, July 2022) is older than upstream (0.4.3). Its bindings use `new Function`, which a strict Content-Security-Policy would block.
+- The microphone stops listening after 2 minutes. Listening needs a secure context (HTTPS or localhost), like the camera.
 - **Not tested on real phones or physical cameras.** Camera scanning was tested only with Chromium's fake camera, which feeds a perfectly sharp, steady image. Focus, glare, motion, low light, screen brightness and the 113×113 module codes near the size limit are untested with real lenses. The 5-second two-phone transfer target in the requirements is untested.
 - Browser tests run only in desktop Chromium. Firefox, Safari (including iOS) and Android browsers are not tested. iPhone Safari does not support element full screen, so the "Full screen" button is hidden there by design (not verified on a device).
 - Author names are not verified. Anyone can make a code with any name, and packets are not signed. The app says "Author name not verified" on received messages.
@@ -86,7 +130,7 @@ Unit tests (Vitest) cover validation, ID uniqueness, persistence, ordering, dedu
 
 ## Planned (not built yet)
 
-- Acoustic (sound) transfer between devices
+- Multipart sound for longer messages
 - Relay rules such as hop limits (manual QR re-sharing already lets a message travel A to B to C)
 - Acknowledgements
 
@@ -125,7 +169,12 @@ npm run test:e2e                  # builds, serves dist/ and runs browser tests
 - `src/lib/message.ts`: message type, normalization and validation
 - `src/lib/packet-format.ts`, `src/lib/packet.ts`: QR packet encoding and strict decoding
 - `src/lib/qr.ts`: QR rendering and decoding (`qrcode`, `jsqr`, loaded on demand)
-- `src/lib/receive.ts`: import outcomes and messages
+- `src/lib/acoustic-packet.ts`: sound packet encoding and strict decoding
+- `src/lib/sound.ts`: ggwave wrapper (signal generation and decoding)
+- `src/lib/wav.ts`: WAV writer and bounded reader
+- `src/lib/audio-io.ts`, `src/lib/mic-worklet.js`: playback and microphone listening
+- `src/components/SoundDialog.tsx`, `src/components/SoundReceivePanel.tsx`: sound interface
+- `src/lib/receive.ts`: import outcomes and messages, shared by QR and sound
 - `src/lib/store.ts`: IndexedDB storage and import
 - `src/lib/pwa.ts`: service worker registration, offline-ready and network status
 - `src/components/QrDialog.tsx`, `src/components/ReceivePanel.tsx`: QR interface
@@ -140,3 +189,5 @@ The spec and steering documents were written in Kiro as plain files. They were n
 ## License
 
 MIT. See `LICENSE`.
+
+Bundled dependencies and their licenses (ggwave MIT, jsQR Apache-2.0, qrcode MIT, React MIT, idb ISC) are listed with full license texts in `public/THIRD-PARTY-NOTICES.txt`, which ships with the build.

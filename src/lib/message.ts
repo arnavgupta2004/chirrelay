@@ -7,6 +7,9 @@ export type MessageKind = (typeof KINDS)[number];
 export type MessageStatus = 'local';
 /** Where this device got the message. Local metadata, never transferred. */
 export type MessageOrigin = 'created' | 'received';
+/** How a received message arrived. Local metadata, never transferred. */
+export const RECEIVED_VIA = ['qr', 'audio-file', 'microphone'] as const;
+export type ReceivedVia = (typeof RECEIVED_VIA)[number];
 
 export interface Message {
   id: string;
@@ -17,6 +20,7 @@ export interface Message {
   status: MessageStatus;
   origin: MessageOrigin;
   receivedAt?: string; // ISO 8601 UTC, only for received messages
+  receivedVia?: ReceivedVia; // only for received messages
 }
 
 export interface MessageInput {
@@ -123,8 +127,11 @@ export function isMessage(value: unknown): value is Message {
     typeof m.body === 'string' &&
     isIsoDate(m.createdAt) &&
     m.status === 'local' &&
-    (m.origin === 'created' || (m.origin === 'received' && isIsoDate(m.receivedAt))) &&
-    (m.origin === 'received' || m.receivedAt === undefined)
+    (m.origin === 'created' ||
+      (m.origin === 'received' &&
+        isIsoDate(m.receivedAt) &&
+        (RECEIVED_VIA as readonly unknown[]).includes(m.receivedVia))) &&
+    (m.origin === 'received' || (m.receivedAt === undefined && m.receivedVia === undefined))
   );
 }
 

@@ -45,11 +45,29 @@
 
 Not verified: real phones, physical cameras, and the 5-second transfer target (R5.6). See task 19.
 
+## Increment 4: sound transfer (see design.md "Sound transfer")
+
+- [x] 28. Spike: ggwave 0.4.0 (MIT) evaluated; API, payload limit (140 bytes, longer input silently truncated), durations and offline loading measured; PCM encode/decode round trip in Node. Result: adopted.
+- [x] 29. Acoustic packet v1 (27-byte overhead, CRC-16) decoding into the QR validator; unit tests (AS1, AS3)
+- [x] 30. `receivedVia` on received records (legacy received records read as QR); store and receive paths shared by QR and sound
+- [x] 31. Sound eligibility and byte count in the composer and on each card; Send by sound only when it fits (AS5)
+- [x] 32. "Send by sound" dialog: instructions, Play, Cancel, status, no delivery claim, "Save sound as WAV" (AS6)
+- [x] 33. "Receive by sound": live microphone and separate WAV import, all states, resource release, send/listen exclusion (AS3, AS4)
+- [x] 34. Microphone worklet emitted as a file; ggwave chunk and worklet precached (AS7)
+- [x] 35. Third-party notices (`public/THIRD-PARTY-NOTICES.txt`) for ggwave, jsQR, qrcode, React, scheduler, idb
+- [x] 36. Tests. 115 unit tests and 41 browser tests pass; the sound and microphone specs also passed 3 consecutive repeats (39/39).
+  - **WAV decoding (real waveform from a file):** two offline contexts; A saves the WAV through the UI (32-bit float, 48 kHz, decoded in Node to the same packet); B decodes it, shows "Received from a sound file", keeps it after an offline reload; B re-shares by QR and A reports a duplicate; the WAV again on B is a duplicate. Unit tests also decode after 16-bit quantization, resampling to 44.1 kHz, added noise and 1 s of leading silence.
+  - **Rejections:** unsupported version 2, damaged CRC, another app's ggwave payload, a 160-byte payload truncated by the library, a 1 kHz tone, silence, a non-WAV file and a 31 s file. Conflict keeps the stored message. HTML shown as text.
+  - **Simulated microphone (Chromium fake audio input playing a generated 16-bit WAV, offline):** "Signal detected", then received and shown as "Received by microphone"; listening again is a duplicate; one track started and one stopped, one audio context opened and closed, on success, on Stop and on navigation. Denied permission explained. While listening, Play sound is disabled.
+  - **Playback (headless Chromium audio output):** nothing starts before Play; status, Cancel, "Finished playing. This does not confirm the message arrived."; Escape closes the dialog, returns focus and closes the audio context. axe clean and no overflow at 320 px.
+
+Not verified: real speaker-to-microphone transfer on any device, in any room, at any distance or volume (task 21).
+
 ## Future (not started; do not describe as working)
 
 - [ ] 19. QR manual test between two real phones with real cameras, record results (R5)
-- [ ] 20. Acoustic transfer spike: Web Audio FSK encode/decode with CRC (R6)
-- [ ] 21. Acoustic 20-trial test at 1 m, record results (R6)
+- [ ] 21. Real speaker-to-microphone test: 20 trials at 10 to 30 cm in a quiet room, plus a noisy room, record results (R6.9)
+- [ ] 37. Multipart sound for messages over 140 bytes
 - [ ] 22. Relay hop limit (needs packet v2) (R7)
 - [ ] 23. Three-device offline demo A to B to C on real devices (R7)
 - [ ] 24. Acknowledgement records and `acknowledged` status (R8)

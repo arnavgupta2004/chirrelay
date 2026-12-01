@@ -113,9 +113,72 @@ Decoding happens on the device. Message content is never sent to a server.
 - AC7: Camera scanning decodes a code from a camera stream (tested with Chromium's fake camera device), and a denied permission shows the image-upload fallback message.
 - AC8: New controls are keyboard operable, labelled, and usable at 320 px.
 
+## Sound transfer (increment 4)
+
+### Spike: ggwave
+
+- **Package:** `ggwave` 0.4.0 on npm (MIT, Copyright (c) 2020 Georgi Gerganov). Upstream `ggerganov/ggwave` is active (v0.4.3, March 2026), but npm still has 0.4.0 from July 2022. The npm build is the one bundled; upgrading would mean building the WASM ourselves.
+- **Shape:** a single 154 KB Emscripten file, `ggwave.js`. The 83,370-byte WASM is embedded as a base64 data URI and instantiated from memory, so there is no `.wasm` to host and no network fetch. The Node-only `require('fs')`/`require('path')` branches are removed by the bundler. The built chunk has no `require` calls and no URLs. Embind uses `new Function` once, so a future Content-Security-Policy would need `'unsafe-eval'` or a rebuilt library.
+- **API actually exported** (`emscripten.cpp`; the package README's `TxProtocolId` example is out of date): `getDefaultParameters`, `init`, `free`, `encode(instance, Uint8Array, ProtocolId, volume)`, `decode(instance, Uint8Array)`, `enableLog`/`disableLog`, `ProtocolId`, `SampleFormat`, operating-mode constants. `encode` and `decode` return views of static buffers that the next call overwrites, so the wrapper copies them out at once.
+- **Measured limits** (48 kHz float, `AUDIBLE_FAST`): payloads of 1 to 140 bytes round-trip exactly, including all 256 byte values. **Payloads over 140 bytes are silently truncated to 140** (the library logs "Truncating data"), so the app refuses them before encoding. Audio length is 0.94 s for 1 byte, 4.14 s for 55 bytes, and 9.26 s for 140 bytes. Three seconds of noise decode to nothing. For a 28-byte payload the audio is 3.37 s with `AUDIBLE_NORMAL`, 2.47 s with `AUDIBLE_FAST` and 1.58 s with `AUDIBLE_FASTEST`.
+- **Decision:** use ggwave with `GGWAVE_PROTOCOL_AUDIBLE_FAST`, volume 50, separate TX and RX instances, always freed.
+
+### Acoustic packet, version 1
+
+Binary, big-endian, at most 140 bytes:
+
+| Bytes | Field | Notes |
+| --- | --- | --- |
+| 0 | header | `0xC1`: magic nibble `0xC`, version `1` in the low nibble |
+| 1 | type | 0 = check-in, 1 = help |
+| 2–17 | ID | 16 raw UUID bytes |
+| 18–23 | creation time | milliseconds since the Unix epoch, 48-bit unsigned |
+| 24 | author length | UTF-8 bytes |
+| 25… | author, then body | UTF-8 |
+| last 2 | CRC | CRC-16/CCITT-FALSE over all earlier bytes |
+
+- Overhead is 27 bytes, leaving **113 bytes for author and body together**. For example, author "Ada" leaves 110 ASCII characters, 36 CJK characters (3 bytes each), or 27 emoji (4 bytes each).
+- It carries the same immutable fields as the QR packet, and nothing else.
+- Decoding checks the header, version, size, CRC, type byte, author length and strict UTF-8. It then **rebuilds the canonical QR packet text and runs the QR validator** (`decodePacketText`), so both transports accept exactly the same messages and produce identical `ValidPacket`s. Both then go through `store.importPacket`, so duplicates and conflicts behave the same across transports.
+- A version other than 1 is reported as unsupported. A first nibble other than `0xC` is "not Chirrelay data".
+
+### Local record
+
+Received messages gain `receivedVia: 'qr' | 'audio-file' | 'microphone'` (local only). Received records from increment 3 have no `receivedVia` and are read as `'qr'`.
+
+### Components
+
+| File | Responsibility |
+| --- | --- |
+| `src/lib/acoustic-packet.ts` | Encode/decode the binary packet, size and eligibility, CRC. No audio. |
+| `src/lib/sound.ts` | Lazy-loaded ggwave wrapper: `encodeSignal`, streaming `createDecoder`, bounded `decodeRecording`, log hook. |
+| `src/lib/wav.ts` | WAV writer (32-bit float mono, the exact samples) and a bounded parser (8/16/24/32-bit PCM, 32-bit float, mono/stereo, 8 to 96 kHz, ≤ 12 MB, ≤ 30 s). |
+| `src/lib/audio-io.ts` | `playSignal` (AudioBufferSource, closable) and `listen` (getUserMedia with echo cancellation, noise suppression and AGC off; AudioWorklet; decoder; 2-minute timeout; one `stop()` releases tracks, nodes, context, decoder and log hook). |
+| `src/lib/mic-worklet.js` | AudioWorklet that copies microphone samples in 4096-sample batches. Emitted as a file (not inlined) so it is precached. |
+| `src/components/SoundDialog.tsx` | "Send by sound": instructions, size and duration, Play / Cancel, status, "Save sound as WAV". |
+| `src/components/SoundReceivePanel.tsx` | "Listen with microphone" and "Decode a sound file (WAV)", each with its own status. |
+
+### Behaviour
+
+- The signal is generated when the dialog opens. Nothing plays until "Play sound". Closing the dialog or leaving the page stops playback and closes the audio context. "Finished playing" says it does not confirm delivery.
+- WAV files are parsed by our own code, not `decodeAudioData`, so the samples are exact and no browser resampling or codec is involved. ggwave resamples from the file's or microphone's rate internally.
+- "Signal detected" comes from ggwave's own log line "Receiving sound data". "Failed to capture sound data" is shown as a retry hint, and listening continues.
+- `App` tracks `sending` and `listening`. Play is disabled while listening, and Listen is disabled while sending.
+- Imported text is rendered as React text nodes only, as for QR.
+
+### Acceptance criteria
+
+- AS1: A message's acoustic packet round-trips through ggwave PCM and through a WAV file to the identical validated packet the QR path produces (unit test, real library).
+- AS2: Two independent offline browser contexts: A saves the WAV through the UI; B decodes it, persists the message, and re-shares it by QR; A reports a duplicate.
+- AS3: Unsupported version, damaged CRC, foreign payload, oversized (library-truncated) payload, a tone, silence, a non-WAV file and a too-long file are each rejected with a reason and save nothing. An ID conflict keeps the stored record.
+- AS4: Simulated microphone (Chromium fake audio input playing a generated signal): received offline; microphone and audio context released on success, Stop, and navigation; denied permission explained.
+- AS5: Messages over 140 bytes show "too long", have no Send by sound button, and keep Show QR.
+- AS6: Playback starts only on Play, can be cancelled, stops when the dialog closes, blocks listening, and does not claim delivery.
+- AS7: The ggwave chunk and the worklet are in Cache Storage and work after an offline reload.
+
 ## Future design (not built)
 
-- **Acoustic transfer**: audio FSK via Web Audio API with a framing header and CRC. Needs a feasibility spike before commitment.
+- **Multipart sound**: split longer packets into numbered frames. Not built; QR covers longer messages.
 - **Relay limits**: a hop count would need a new packet version, because packet v1 is immutable content only. Manual QR re-sharing already lets a message travel A to B to C.
 - **Ack**: a separate record type referencing `messageId`, applied idempotently.
 
@@ -124,3 +187,4 @@ Decoding happens on the device. Message content is never sent to a server.
 
 - Vitest unit tests: validation rules, and store behavior (persistence across reopen, order, dedup, invalid record rejection) using `fake-indexeddb`. Contrast ratios are computed from `styles.css`.
 - Playwright (`e2e/`): the production build served by `vite preview`, in Chromium. Covers user journeys, offline behavior via `context.setOffline`, layout at 320 px and 1280 px, keyboard use, reduced motion, and axe-core scans.
+- Sound tests use three clearly separate levels: **WAV decoding** (the real generated waveform saved and decoded from a file), **simulated microphone** (Chromium's fake audio input playing a generated WAV), and **real speaker-to-microphone** (not done yet).

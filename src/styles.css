@@ -129,6 +129,12 @@ form .banner.error { margin: 0 0 1rem; }
 .qr-img:fullscreen { object-fit: contain; background: #fff; max-width: none; }
 .qr-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 
+.card-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.sound-fit { margin: .25rem 0 0; font-size: .85rem; }
+h3.sub { margin: 1rem 0 .5rem; font-size: 1rem; color: var(--text); }
+.steps { margin: 0 0 .75rem; padding-left: 1.25rem; }
+.steps li { margin-bottom: .25rem; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
   button:active:not(:disabled) { transform: none; }

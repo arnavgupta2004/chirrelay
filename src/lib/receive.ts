@@ -1,4 +1,6 @@
-import { decodePacketBytes } from './packet';
+import { decodeAcousticBytes } from './acoustic-packet';
+import type { ReceivedVia } from './message';
+import { decodePacketBytes, type DecodeResult } from './packet';
 import type { MessageStore } from './store';
 
 export type ReceiveOutcome =
@@ -7,14 +9,14 @@ export type ReceiveOutcome =
   | { type: 'invalid'; text: string };
 
 const KIND = { checkin: 'check-in', help: 'help request' } as const;
+const NOUN: Record<ReceivedVia, string> = { qr: 'Chirrelay code', 'audio-file': 'Chirrelay sound', microphone: 'Chirrelay sound' };
 
-/** Validate raw QR bytes and save them. All text returned is plain text for React text nodes. */
-export async function receiveBytes(store: MessageStore, bytes: Uint8Array, now = new Date()): Promise<ReceiveOutcome> {
-  const decoded = decodePacketBytes(bytes);
+/** Save a decoded packet. Every transport ends here, so duplicates and conflicts behave the same. */
+async function save(store: MessageStore, decoded: DecodeResult, via: ReceivedVia, now: Date): Promise<ReceiveOutcome> {
   if (!decoded.ok) {
-    return { type: 'invalid', text: `This is not a valid Chirrelay code: ${decoded.reason}. Nothing was saved.` };
+    return { type: 'invalid', text: `This is not a valid ${NOUN[via]}: ${decoded.reason}. Nothing was saved.` };
   }
-  const r = await store.importPacket(decoded.packet, now);
+  const r = await store.importPacket(decoded.packet, now, via);
   const id = decoded.packet.id;
   switch (r.result) {
     case 'added':
@@ -27,7 +29,22 @@ export async function receiveBytes(store: MessageStore, bytes: Uint8Array, now =
         id,
         text:
           'Conflict: a different message with the same ID is already on this device. ' +
-          'The stored message was kept and this code was ignored.',
+          `The stored message was kept and this ${via === 'qr' ? 'code' : 'sound'} was ignored.`,
       };
   }
+}
+
+/** Raw QR bytes (UTF-8 JSON packet). All text returned is plain text for React text nodes. */
+export function receiveBytes(store: MessageStore, bytes: Uint8Array, now = new Date()): Promise<ReceiveOutcome> {
+  return save(store, decodePacketBytes(bytes), 'qr', now);
+}
+
+/** Raw bytes decoded from a sound signal (binary acoustic packet). */
+export function receiveAcoustic(
+  store: MessageStore,
+  bytes: Uint8Array,
+  via: 'audio-file' | 'microphone',
+  now = new Date(),
+): Promise<ReceiveOutcome> {
+  return save(store, decodeAcousticBytes(bytes), via, now);
 }

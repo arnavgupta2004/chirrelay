@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import { isMessage, sameContent, type Message } from './message';
+import { isMessage, sameContent, type Message, type ReceivedVia } from './message';
 import type { ValidPacket } from './packet';
 
 interface ChirrelayDB extends DBSchema {
@@ -18,9 +18,14 @@ export type ImportResult =
   | { result: 'duplicate'; message: Message }
   | { result: 'conflict'; message: Message };
 
-/** Records saved before increment 3 have no origin; they were all created on this device. */
+/**
+ * Older records: before increment 3 there was no origin (all created here); in increment 3
+ * received records had no receivedVia (QR was the only transport).
+ */
 function upgradeRecord(r: unknown): unknown {
-  if (typeof r === 'object' && r !== null && !('origin' in r)) return { ...r, origin: 'created' };
+  if (typeof r !== 'object' || r === null) return r;
+  if (!('origin' in r)) return { ...r, origin: 'created' };
+  if ((r as { origin: unknown }).origin === 'received' && !('receivedVia' in r)) return { ...r, receivedVia: 'qr' };
   return r;
 }
 
@@ -55,7 +60,7 @@ export class MessageStore {
    * Saves a validated packet received from another device. Never overwrites:
    * same ID and content is a duplicate; same ID with different content is a conflict.
    */
-  async importPacket(packet: ValidPacket, now: Date = new Date()): Promise<ImportResult> {
+  async importPacket(packet: ValidPacket, now: Date = new Date(), via: ReceivedVia = 'qr'): Promise<ImportResult> {
     const tx = this.db.transaction('messages', 'readwrite');
     const raw = await tx.store.get(packet.id);
     if (raw) {
@@ -68,6 +73,7 @@ export class MessageStore {
       status: 'local',
       origin: 'received',
       receivedAt: now.toISOString(),
+      receivedVia: via,
     };
     if (!isMessage(message)) {
       tx.abort();

@@ -55,7 +55,7 @@ User story: As a community member, I want to post a short check-in or help reque
 
 1. Adding a message whose `id` already exists changes nothing and reports that it was not added.
 2. After adding the same ID twice, the store holds exactly 1 record and its content equals the first one added.
-3. Deduplication also applies to messages received by QR (increment 3). Sound and relay are future.
+3. Deduplication also applies to messages received by QR (increment 3) and by sound (increment 4), across transports. Relay rules are future.
 4. If a received message has a stored ID but different content, the stored record is kept and a conflict is reported.
 
 ## R5. QR transfer [Implemented, increment 3]
@@ -67,12 +67,18 @@ User story: As a community member, I want to post a short check-in or help reque
 5. Receiving works by camera where the browser supports it, and by choosing an image file otherwise. Decoding happens on the device.
 6. [Untested] Target: transfer of a maximum-size message in 5 seconds or less in a manual test with two phones.
 
-## R6. Acoustic transfer [Future]
+## R6. Acoustic transfer [Implemented, increment 4: single-part, short messages]
 
-1. A message is encoded to audio and decoded on a second device with matching content.
-2. A checksum rejects corrupted payloads; 0 corrupted messages are saved in a 20-trial test.
-3. Target: at least 18 of 20 trials succeed at 1 m in a quiet room. This target is untested.
-4. A visible, non-audio alternative (R5) remains available.
+1. A message whose acoustic packet is at most 140 bytes (ggwave's real payload limit) is encoded to an audible signal and decoded on another device into the identical message (same `id`, `createdAt`, `body`, `author`, `kind`).
+2. Sound imports use the same strict validator and the same store import as QR, so a message received by sound and by QR is a duplicate, and different content under one ID is a conflict.
+3. Each message and the composer show whether it fits in sound and its byte count. Longer messages stay transferable by QR. Multipart sound is out of scope.
+4. Audio plays only after an explicit "Play sound" action. Playback shows status and can be cancelled. Finishing playback is not reported as delivery.
+5. Listening starts only after an explicit action and asks for microphone permission. The app shows listening, signal detected, received, duplicate, conflict and error states, and releases the microphone, audio context and decoder on stop, success, timeout (2 minutes) and leaving the page.
+6. A device cannot send and listen by sound at the same time.
+7. The exact generated signal can be saved as a WAV file, and a WAV file can be decoded instead of using the microphone. File import is labelled separately from live listening. Files are limited to 12 MB and 30 seconds, and decoding stops after 20 seconds of processing.
+8. A 16-bit CRC rejects damaged or truncated packets, in addition to ggwave's own error correction.
+9. [Untested] Target: at least 18 of 20 real speaker-to-microphone trials succeed at 10 to 30 cm in a quiet room.
+10. A visible, non-audio alternative (R5) remains available.
 
 ## R7. Relaying [Future]
 

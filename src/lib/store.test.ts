@@ -95,8 +95,31 @@ describe('MessageStore.importPacket', () => {
     store.close();
     store = await MessageStore.open('t');
     expect(await store.list()).toEqual([
-      { ...packet(), status: 'local', origin: 'received', receivedAt: '2026-12-02T08:00:00.000Z' },
+      { ...packet(), status: 'local', origin: 'received', receivedAt: '2026-12-02T08:00:00.000Z', receivedVia: 'qr' },
     ]);
+  });
+
+  it('records the transport, and the same content by another transport is a duplicate', async () => {
+    store = await MessageStore.open('t');
+    expect((await store.importPacket(packet(), now, 'microphone')).result).toBe('added');
+    expect((await store.importPacket(packet(), now, 'qr')).result).toBe('duplicate');
+    expect((await store.importPacket(packet('different'), now, 'audio-file')).result).toBe('conflict');
+    expect((await store.list())[0]).toMatchObject({ receivedVia: 'microphone', body: 'Need water' });
+  });
+
+  it('reads received records from increment 3 (no receivedVia) as received by QR', async () => {
+    store = await MessageStore.open('t');
+    const old = { ...packet(), status: 'local', origin: 'received', receivedAt: '2026-12-02T08:00:00.000Z' };
+    await new Promise<void>((res, rej) => {
+      const r = indexedDB.open('t');
+      r.onsuccess = () => {
+        const tx = r.result.transaction('messages', 'readwrite');
+        tx.objectStore('messages').put(old);
+        tx.oncomplete = () => (r.result.close(), res());
+        tx.onerror = () => rej(tx.error);
+      };
+    });
+    expect((await store.list())[0]).toEqual({ ...old, receivedVia: 'qr' });
   });
 
   it('treats a repeated packet as a harmless duplicate', async () => {

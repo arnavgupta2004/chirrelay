@@ -78,7 +78,10 @@ describe('isMessage', () => {
   it('requires a receive time for received messages and none for created ones', () => {
     const r = { id: 'x', kind: 'help', author: 'a', body: 'b', createdAt: '2026-12-01T10:00:00.000Z', status: 'local' };
     expect(isMessage({ ...r, origin: 'received' })).toBe(false);
-    expect(isMessage({ ...r, origin: 'received', receivedAt: '2026-12-01T11:00:00.000Z' })).toBe(true);
+    expect(isMessage({ ...r, origin: 'received', receivedAt: '2026-12-01T11:00:00.000Z', receivedVia: 'qr' })).toBe(true);
+    expect(isMessage({ ...r, origin: 'received', receivedAt: '2026-12-01T11:00:00.000Z', receivedVia: 'microphone' })).toBe(true);
+    expect(isMessage({ ...r, origin: 'received', receivedAt: '2026-12-01T11:00:00.000Z', receivedVia: 'radio' })).toBe(false);
+    expect(isMessage({ ...r, origin: 'received', receivedAt: '2026-12-01T11:00:00.000Z' })).toBe(false);
     expect(isMessage({ ...r, origin: 'created', receivedAt: '2026-12-01T11:00:00.000Z' })).toBe(false);
     expect(isMessage({ ...r, origin: 'elsewhere' })).toBe(false);
   });

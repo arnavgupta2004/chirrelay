@@ -42,5 +42,10 @@ function injectPrecache(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [react(), injectPrecache()],
+  build: {
+    // Emit the microphone AudioWorklet as a real file (precached) instead of a data: URL,
+    // which some browsers handle inconsistently in audioWorklet.addModule().
+    assetsInlineLimit: (file) => (file.includes('worklet') ? false : undefined),
+  },
   test: { environment: 'node', include: ['src/**/*.test.ts'] },
 });

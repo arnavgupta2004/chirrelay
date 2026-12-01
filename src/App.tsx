@@ -12,11 +12,19 @@ import {
 import { draftPacketSize } from './lib/packet-format';
 import { MessageStore } from './lib/store';
 import { useOfflineReady, useOnline } from './lib/pwa';
-import { receiveBytes } from './lib/receive';
+import { receiveAcoustic, receiveBytes } from './lib/receive';
+import { ACOUSTIC_MAX_BYTES, acousticSize } from './lib/acoustic-packet';
 import { QrDialog } from './components/QrDialog';
 import { ReceivePanel } from './components/ReceivePanel';
+import { SoundDialog } from './components/SoundDialog';
+import { SoundReceivePanel } from './components/SoundReceivePanel';
 
 const KIND_LABEL: Record<MessageKind, string> = { checkin: 'Check-in', help: 'Help request' };
+const VIA_LABEL = {
+  qr: 'Received by QR',
+  'audio-file': 'Received from a sound file',
+  microphone: 'Received by microphone',
+} as const;
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -33,6 +41,10 @@ export default function App() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [sharing, setSharing] = useState<Message | null>(null);
+  const [sounding, setSounding] = useState<Message | null>(null);
+  // One audio direction at a time on this device.
+  const [sending, setSending] = useState(false);
+  const [listening, setListening] = useState(false);
 
   const authorRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -105,12 +117,23 @@ export default function App() {
     [store],
   );
 
+  const onSoundBytes = useCallback(
+    async (bytes: Uint8Array, via: 'audio-file' | 'microphone') => {
+      if (!store) throw new Error('Storage unavailable');
+      const outcome = await receiveAcoustic(store, bytes, via);
+      if (outcome.type === 'added') setMessages(await store.list());
+      return outcome;
+    },
+    [store],
+  );
+
   const authorErr = `${uid}-author-err`;
   const bodyErr = `${uid}-body-err`;
   const bodyChars = charCount(normalizeBody(body));
   const packetSize = draftPacketSize(kind, normalizeAuthor(author), normalizeBody(body));
   const overChars = bodyChars > LIMITS.bodyMax;
   const overBytes = packetSize > LIMITS.packetMaxBytes;
+  const soundSize = acousticSize(normalizeAuthor(author), normalizeBody(body));
 
   return (
     <>
@@ -131,7 +154,7 @@ export default function App() {
           </li>
         </ul>
         <p className="disclaimer" role="note">
-          Not for emergencies. Call your local emergency number. Messages only move when someone shares a QR code.
+          Not for emergencies. Call your local emergency number. Messages only move when someone shares a QR code or plays a sound.
         </p>
       </header>
 
@@ -191,6 +214,12 @@ export default function App() {
                 <span className={overBytes ? 'over' : undefined}>
                   QR size {packetSize} / {LIMITS.packetMaxBytes} bytes
                 </span>
+                {' · '}
+                <span data-testid="sound-count">
+                  {soundSize <= ACOUSTIC_MAX_BYTES
+                    ? `Sound: fits (${soundSize} / ${ACOUSTIC_MAX_BYTES} bytes)`
+                    : `Sound: too long (${soundSize} / ${ACOUSTIC_MAX_BYTES} bytes), QR only`}
+                </span>
               </p>
               {errors.body && <p id={bodyErr} className="err">{errors.body}</p>}
             </div>
@@ -204,6 +233,13 @@ export default function App() {
         </section>
 
         <ReceivePanel disabled={loading || !store} onBytes={onBytes} />
+
+        <SoundReceivePanel
+          disabled={loading || !store}
+          sending={sending}
+          onListeningChange={setListening}
+          onBytes={onSoundBytes}
+        />
 
         <section id="board" aria-labelledby={`${uid}-board`} className="panel" tabIndex={-1}>
           <h2 id={`${uid}-board`}>Board ({messages.length})</h2>
@@ -225,7 +261,7 @@ export default function App() {
                 </p>
                 {m.origin === 'received' ? (
                   <p className="origin">
-                    Received by QR
+                    {VIA_LABEL[m.receivedVia ?? 'qr']}
                     {m.receivedAt && (
                       <>
                         {' '}
@@ -238,14 +274,39 @@ export default function App() {
                   <p className="origin">Created on this device.</p>
                 )}
                 <p className="id">ID {m.id}</p>
-                <button
-                  type="button"
-                  className="btn btn-card"
-                  aria-label={`Show QR for ${KIND_LABEL[m.kind].toLowerCase()} from ${m.author}`}
-                  onClick={() => setSharing(m)}
-                >
-                  Show QR
-                </button>
+                {(() => {
+                  const size = acousticSize(m.author, m.body);
+                  const fits = size <= ACOUSTIC_MAX_BYTES;
+                  return (
+                    <>
+                      <p className="sound-fit" data-testid="sound-fit">
+                        {fits
+                          ? `Sound: fits (${size} of ${ACOUSTIC_MAX_BYTES} bytes)`
+                          : `Sound: too long (${size} of ${ACOUSTIC_MAX_BYTES} bytes). Share by QR.`}
+                      </p>
+                      <div className="card-actions">
+                        <button
+                          type="button"
+                          className="btn btn-card"
+                          aria-label={`Show QR for ${KIND_LABEL[m.kind].toLowerCase()} from ${m.author}`}
+                          onClick={() => setSharing(m)}
+                        >
+                          Show QR
+                        </button>
+                        {fits && (
+                          <button
+                            type="button"
+                            className="btn btn-card"
+                            aria-label={`Send by sound: ${KIND_LABEL[m.kind].toLowerCase()} from ${m.author}`}
+                            onClick={() => setSounding(m)}
+                          >
+                            Send by sound
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()}
               </li>
             ))}
           </ul>
@@ -256,6 +317,13 @@ export default function App() {
         message={sharing}
         kindLabel={sharing ? KIND_LABEL[sharing.kind] : ''}
         onClose={() => setSharing(null)}
+      />
+      <SoundDialog
+        message={sounding}
+        kindLabel={sounding ? KIND_LABEL[sounding.kind] : ''}
+        listening={listening}
+        onSendingChange={setSending}
+        onClose={() => setSounding(null)}
       />
     </>
   );
