@@ -1,0 +1,13 @@
+{
+  "name": "Chirrelay",
+  "short_name": "Chirrelay",
+  "description": "Offline community message board prototype. Not for emergencies.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1b1a17",
+  "theme_color": "#1b1a17",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

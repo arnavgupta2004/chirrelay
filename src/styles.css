@@ -1,13 +1,14 @@
+/* Contrast for every text/background pair is computed in src/lib/contrast.test.ts. */
 :root {
   --case: #1b1a17;
   --panel: #26241f;
   --edge: #4a4538;
-  --amber: #ffb52e; /* on --case: ~10:1 */
-  --text: #f1ead8; /* on --panel: ~12:1 */
-  --muted: #cbc2a8; /* on --panel: ~8:1 */
+  --amber: #ffb52e;
+  --text: #f1ead8;
+  --muted: #cbc2a8;
   --paper: #f3e7c4;
-  --ink: #1d1a12; /* on --paper: ~14:1 */
-  --help: #a3260f; /* on --paper: ~6.5:1 */
+  --ink: #1d1a12;
+  --help: #a3260f;
   --ok: #8fe3a0;
   --bad: #ff9c8a;
   --mono: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
@@ -37,6 +38,11 @@ h2 { margin: 0 0 .75rem; font-size: 1.1rem; text-transform: uppercase; letter-sp
 .lede { margin: 0 0 .75rem; color: var(--muted); }
 .disclaimer { margin: 0; padding: .5rem .75rem; border: 2px solid var(--amber); font-weight: 700; }
 
+.badges { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 .75rem; padding: 0; }
+.badge { padding: .25rem .6rem; border: 2px solid var(--edge); border-radius: 4px; font-size: .85rem; color: var(--text); }
+.badge.good { border-color: var(--ok); color: var(--ok); }
+.badge.warn { border-color: var(--amber); color: var(--amber); }
+
 .panel { background: var(--panel); border: 2px solid var(--edge); border-radius: 6px; padding: 1rem; margin-bottom: 1rem; }
 #board:focus { outline: none; }
 
@@ -60,7 +66,7 @@ textarea { resize: vertical; }
 .count { margin: .25rem 0 0; text-align: right; color: var(--muted); font-size: .85rem; }
 .count.over { color: var(--bad); font-weight: 700; }
 .err { margin: .25rem 0 0; color: var(--bad); font-weight: 700; }
-.err::before { content: '⚠ '; }
+.err::before { content: '⚠ ' / ''; } /* decorative: empty alt text keeps it out of the accessible name */
 
 button { font: inherit; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
   min-height: 3rem; padding: 0 1.5rem; width: 100%; color: #000; background: var(--amber);

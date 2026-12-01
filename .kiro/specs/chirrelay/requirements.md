@@ -2,7 +2,7 @@
 
 Chirrelay is an offline, store-and-forward community message board inspired by bulletin board systems and acoustic modems. It is a prototype for community coordination. It is not a replacement for emergency services.
 
-Status key: **[Implemented]** built and tested in increment 1. **[Future]** not built; nothing in this repo claims it works.
+Status key: **[Implemented]** built and covered by automated tests (unit tests, and since increment 2, Playwright browser tests against the production build in Chromium). **[Future]** not built; nothing in this repo claims it works.
 
 ## Glossary
 
@@ -40,6 +40,16 @@ User story: As a community member, I want to post a short check-in or help reque
 4. Normal text has contrast of at least 4.5:1 against its background.
 5. With `prefers-reduced-motion: reduce`, no transitions or animations run.
 6. The layout works at 320 px width without horizontal scrolling.
+
+## R9. Offline app shell [Implemented, increment 2]
+
+1. The production build includes a web app manifest and a service worker.
+2. On install, the service worker caches every file the build emits (HTML, JS, CSS, manifest, icon). Install fails if any file fails.
+3. After one successful online visit, the app reloads with network disabled and can create and read stored messages.
+4. "Offline ready" is shown only when a service worker controls the page and every script, stylesheet, manifest and page URL the page loaded is in Cache Storage. Otherwise "Offline not ready" is shown.
+5. Network status (online/offline) is shown separately from offline readiness.
+6. All runtime requests are same-origin. No external fonts, scripts, styles or assets.
+7. Limits: the first visit needs connectivity. The browser can clear or evict cached files and IndexedDB data.
 
 ## R4. Deduplication [Implemented for local store]
 

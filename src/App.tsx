@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { createMessage, LIMITS, type FieldErrors, type Message, type MessageKind } from './lib/message';
 import { MessageStore } from './lib/store';
+import { useOfflineReady, useOnline } from './lib/pwa';
 
 const KIND_LABEL: Record<MessageKind, string> = { checkin: 'Check-in', help: 'Help request' };
 const STATUS_LABEL = { local: 'Saved on this device only' } as const;
@@ -23,6 +24,8 @@ export default function App() {
   const authorRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const uid = useId();
+  const offlineReady = useOfflineReady();
+  const online = useOnline();
 
   useEffect(() => {
     let opened: MessageStore | null = null;
@@ -92,6 +95,14 @@ export default function App() {
           Post a short check-in or help request. It is stored on this device and kept after you
           refresh.
         </p>
+        <ul className="badges" aria-label="App status">
+          <li data-testid="network-status" className={online ? 'badge' : 'badge warn'}>
+            Network: {online ? 'online' : 'offline'}
+          </li>
+          <li data-testid="offline-ready" className={offlineReady ? 'badge good' : 'badge'}>
+            {offlineReady ? 'Offline ready' : 'Offline not ready'}
+          </li>
+        </ul>
         <p className="disclaimer" role="note">
           Not for emergencies. Call your local emergency number. Nothing here is sent to anyone yet.
         </p>
@@ -154,7 +165,9 @@ export default function App() {
             {saveError && <p className="banner error" role="alert">{saveError}</p>}
             <button type="submit" disabled={loading}>Post to board</button>
           </form>
-          <p className="banner ok" role="status" hidden={!notice}>{notice}</p>
+          <div role="status" aria-live="polite" data-testid="notice">
+            {notice && <p className="banner ok">{notice}</p>}
+          </div>
         </section>
 
         <section id="board" aria-labelledby={`${uid}-board`} className="panel" tabIndex={-1}>
