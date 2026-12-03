@@ -78,6 +78,16 @@ Not verified: real speaker-to-microphone transfer on any device, in any room, at
 - [x] Four fast-check properties, 60 runs each, fixed seeds 20261201–20261204.
 - [x] Native Kiro 1.0.437 user-triggered verification hook actually ran through Start Hook on December 3. Execution reported exit 0: 124 unit/property tests, 46 browser tests, production build and diff check. Evidence: `docs/kiro-verification.md`.
 
+## Increment 7: product console design
+
+- [x] Board-first destinations, desktop rail/wide layouts and mobile bottom navigation.
+- [x] Comfortable system sans-serif text, local SVG identity and restrained amber/charcoal console styling.
+- [x] Message/receipt hierarchy, expandable technical details, clear origin and unverified acknowledgement states.
+- [x] Prominent capture actions and secondary file fallbacks; mobile Camera/Sound choices.
+- [x] Draft preservation, visible keyboard focus, announcements, reduced motion and capture cleanup on navigation/late permission.
+- [x] 124 unit/property tests and all 54 production-browser cases verified; rendered contrast and four viewport sizes checked.
+- [x] 15 screenshots captured and visually reviewed. Rationale and capture index: `docs/design.md`.
+
 ## Future (not started; do not describe as working)
 
 - [ ] 19. QR manual test between two real phones with real cameras, record results (R5)

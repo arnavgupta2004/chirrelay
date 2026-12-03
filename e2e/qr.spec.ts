@@ -1,3 +1,4 @@
+import { go, importQr, importWav } from './navigation';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { decodePngFile, writeBlankPng, writeQrPng } from './qr-helpers';
@@ -23,10 +24,14 @@ async function goOffline(d: { ctx: BrowserContext; page: Page }) {
 }
 
 async function post(page: Page, author: string, body: string, kind: 'Check-in' | 'Help request' = 'Check-in') {
+  await go(page, 'Post');
   await page.getByLabel(kind, { exact: true }).check();
+  await go(page, 'Post');
   await page.getByLabel('Name or callsign').fill(author);
   await page.getByLabel('Message', { exact: true }).fill(body);
+  await go(page, 'Post');
   await page.getByRole('button', { name: 'Post to board' }).click();
+  await go(page, 'Board');
   await expect(card(page, body)).toBeVisible();
 }
 
@@ -35,6 +40,7 @@ const card = (page: Page, body: string) =>
 
 /** Open "Show QR" on a card, save the PNG via the real download link, close the dialog. */
 async function saveQr(page: Page, body: string, info: TestInfo, name: string): Promise<string> {
+  await go(page, 'Board');
   await card(page, body).getByRole('button', { name: /^Show QR/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Share by QR' });
   await expect(dialog).toBeVisible();
@@ -48,7 +54,7 @@ async function saveQr(page: Page, body: string, info: TestInfo, name: string): P
 }
 
 async function upload(page: Page, path: string) {
-  await page.getByLabel('Choose a QR image').setInputFiles(path);
+  await importQr(page, path);
 }
 
 const boardCount = async (page: Page) => page.locator('#board .cards > li').count();
@@ -62,6 +68,7 @@ test.describe('QR transfer between two offline devices', () => {
 
     const body = 'Café ✓ 水を持っています — مرحبا 👩‍👩‍👧 need 2 jugs';
     await post(A.page, 'Zoë 张', body, 'Help request');
+    await go(A.page, 'Board');
     await expect(card(A.page, body)).toContainText('Created on this device.');
 
     const aPng = await saveQr(A.page, body, info, 'a.png');
@@ -72,9 +79,11 @@ test.describe('QR transfer between two offline devices', () => {
     expect(packet).toMatchObject({ v: 1, k: 'help', a: 'Zoë 张', b: body });
 
     // B has never seen this message.
+    await go(B.page, 'Board');
     await expect(card(B.page, body)).toHaveCount(0);
     await upload(B.page, aPng);
     await expect(B.page.getByTestId('receive-status')).toContainText('Received a help request from Zoë 张');
+    await go(B.page, 'Board');
     const bCard = card(B.page, body);
     await expect(bCard).toBeVisible();
     await expect(bCard).toContainText('Received by QR');
@@ -85,6 +94,7 @@ test.describe('QR transfer between two offline devices', () => {
     // Still there after reload while offline.
     await B.page.reload();
     await expect(B.page.getByTestId('network-status')).toHaveText('Network: offline');
+    await go(B.page, 'Board');
     await expect(card(B.page, body)).toContainText('Received by QR');
 
     // B re-shares: the QR holds exactly the same bytes as A's.
@@ -95,7 +105,9 @@ test.describe('QR transfer between two offline devices', () => {
     // A importing B's re-share is a duplicate, and A still shows it as created here.
     await upload(A.page, bPng);
     await expect(A.page.getByTestId('receive-status')).toContainText('You already have this message. Nothing changed.');
+    await go(A.page, 'Board');
     await expect(card(A.page, body)).toContainText('Created on this device.');
+    await go(A.page, 'Board');
     await expect(card(A.page, body)).toHaveCount(1);
 
     await A.ctx.close();
@@ -131,6 +143,7 @@ test.describe('QR transfer between two offline devices', () => {
     await post(A.page, 'Ada', body, 'Help request');
     const png = await saveQr(A.page, body, info, 'orig.png');
     await upload(B.page, png);
+    await go(B.page, 'Board');
     await expect(card(B.page, body)).toBeVisible();
 
     // Same ID, different body: a forged or corrupted copy.
@@ -142,7 +155,9 @@ test.describe('QR transfer between two offline devices', () => {
       'Conflict: a different message with the same ID is already on this device. The stored message was kept',
     );
     await B.page.reload();
+    await go(B.page, 'Board');
     await expect(card(B.page, body)).toBeVisible();
+    await go(B.page, 'Board');
     await expect(card(B.page, 'Changed: shelter moved')).toHaveCount(0);
     expect(await boardCount(B.page)).toBe(1);
     await A.ctx.close();
@@ -184,8 +199,10 @@ test.describe('malformed input is rejected and saves nothing', () => {
     await upload(B.page, notImage);
     await expect(B.page.getByTestId('receive-error')).toContainText('This file could not be read as an image.');
 
+    await go(B.page, 'Board');
     await expect(B.page.getByText('No messages yet')).toBeVisible();
     await B.page.reload();
+    await go(B.page, 'Board');
     await expect(B.page.getByText('No messages yet')).toBeVisible();
     await B.ctx.close();
   });
@@ -197,6 +214,7 @@ test.describe('malformed input is rejected and saves nothing', () => {
     await writeQrPng(path, JSON.stringify({ ...ok, a: '<i>Mallory</i>', b: evil }));
     await upload(B.page, path);
     const c = card(B.page, evil);
+    await go(B.page, 'Board');
     await expect(c).toBeVisible();
     await expect(c.locator('img, b, i')).toHaveCount(0);
     await expect(c).toContainText('From <i>Mallory</i>');
@@ -225,6 +243,7 @@ test.describe('capacity: every message the composer accepts transfers', () => {
       expect(JSON.parse(decoded.text)).toMatchObject({ a: author, b: body });
       await upload(B.page, png);
       await expect(B.page.getByTestId('receive-status')).toContainText('Received a check-in');
+      await go(B.page, 'Board');
       await expect(card(B.page, body)).toContainText('Received by QR');
     }
     await A.ctx.close();
@@ -233,12 +252,15 @@ test.describe('capacity: every message the composer accepts transfers', () => {
 
   test('composer refuses a multibyte message over 900 bytes, naming the byte count', async ({ page }) => {
     await page.goto('/chirrelay/');
+    await go(page, 'Post');
     await page.getByLabel('Name or callsign').fill('Ada');
     await page.getByLabel('Message', { exact: true }).fill('水'.repeat(263));
     await expect(page.getByTestId('count')).toContainText('QR size 902 / 900 bytes');
+    await go(page, 'Post');
     await page.getByRole('button', { name: 'Post to board' }).click();
     await expect(page.getByText(/Too long to share by QR: 902 of 900 bytes/)).toBeVisible();
     await expect(page.getByLabel('Message', { exact: true })).toBeFocused();
+    await go(page, 'Board');
     await expect(page.getByText('No messages yet')).toBeVisible();
   });
 });
@@ -262,7 +284,9 @@ test.describe('QR controls: keyboard, labels, layout', () => {
 
   test('receive controls have accessible names; axe passes with the dialog open and after an error', async ({ page }, info) => {
     await page.goto('/chirrelay/');
+    await go(page, 'Receive');
     await expect(page.getByRole('button', { name: 'Scan with camera' })).toBeVisible();
+    await page.getByText('Use a QR image instead', { exact: true }).click();
     await expect(page.getByLabel('Choose a QR image')).toHaveAccessibleDescription('A saved Chirrelay QR image or a photo of one.');
     await post(page, 'Ada', 'axe check');
     await card(page, 'axe check').getByRole('button', { name: /^Show QR/ }).click();
@@ -329,10 +353,12 @@ test.describe('QR controls: keyboard, labels, layout', () => {
     await ctx.addInitScript(() => Object.defineProperty(navigator, 'mediaDevices', { value: undefined }));
     const page = await ctx.newPage();
     await page.goto('/chirrelay/');
+    await go(page, 'Receive');
     await expect(page.getByTestId('no-camera')).toHaveText(
       'Camera scanning is not available in this browser. Choose a QR image instead.',
     );
     await expect(page.getByRole('button', { name: 'Scan with camera' })).toHaveCount(0);
+    await page.getByText('Use a QR image instead', { exact: true }).click();
     await expect(page.getByLabel('Choose a QR image')).toBeEnabled();
     await ctx.close();
   });

@@ -200,6 +200,14 @@ The installed Kiro 1.0.437 extension supports the active legacy hook format: a n
 
 ## Testing
 
+### Product console pass (increment 7)
+
+Board/Post/Receive/Receipts are focused destinations; Board is the default. Desktop has a side rail and wide card grids, while mobile has fixed bottom navigation and Camera/Sound choices within Receive. Draft state stays in App. Camera and microphone views receive an active flag; leaving their destination cancels sessions, releases capture and rejects late camera permission results. Transport packets and library limits are unchanged.
+
+Charcoal, warm amber and local SVG arcs evoke a revived bulletin board and acoustic modem. Ordinary text uses system sans-serif; callsigns, timestamps and details use monospace. Exact IDs, fingerprints and sizes are disclosures. Matching acknowledgements remain unverified receipts, not resolution or identity proof. Status and activity come only from real app state.
+
+See `docs/design.md` for rationale and 15 reviewed screenshots using synthetic test content. Verification checks rendered colours, 320/390/768/1600px layouts, keyboard navigation, drafts, capture cleanup, offline persistence, dialogs and the established round trip. Physical-device results remain unverified.
+
 - Vitest unit tests: validation rules, and store behavior (persistence across reopen, order, dedup, invalid record rejection) using `fake-indexeddb`. Contrast ratios are computed from `styles.css`.
 - Playwright (`e2e/`): the production build served by `vite preview`, in Chromium. Covers user journeys, offline behavior via `context.setOffline`, layout at 320 px and 1280 px, keyboard use, reduced motion, and axe-core scans.
 - Sound tests use three clearly separate levels: **WAV decoding** (the real generated waveform saved and decoded from a file), **simulated microphone** (Chromium's fake audio input playing a generated WAV), and **real speaker-to-microphone** (not done yet).

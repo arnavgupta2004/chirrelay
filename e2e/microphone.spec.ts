@@ -1,3 +1,4 @@
+import { go, importQr, importWav } from './navigation';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -90,6 +91,7 @@ async function offlineDevice(browser: import('@playwright/test').Browser, grant 
 test('simulated microphone: receives a message offline and releases the microphone on success', async ({ browser }) => {
   test.setTimeout(60_000);
   const { ctx, page } = await offlineDevice(browser);
+  await go(page, 'Receive');
   await page.getByRole('button', { name: 'Listen with microphone' }).click();
   await expect(page.getByTestId('mic-status')).toContainText('Listening. Play the sound on the other device now.');
   await expect(page.getByTestId('mic-status')).toContainText('Signal detected. Receiving', { timeout: 20_000 });
@@ -105,6 +107,7 @@ test('simulated microphone: receives a message offline and releases the micropho
   expect(r.closed).toBe(1);
 
   // Listening again hears the same signal (the fake file loops): a harmless duplicate.
+  await go(page, 'Receive');
   await page.getByRole('button', { name: 'Listen with microphone' }).click();
   await expect(page.getByTestId('mic-status')).toContainText('You already have this message. Nothing changed.', { timeout: 30_000 });
   expect(await page.locator('#board .cards > li').count()).toBe(1);
@@ -116,17 +119,21 @@ test('simulated microphone: receives a message offline and releases the micropho
 
 test('Stop listening releases the microphone and saves nothing', async ({ browser }) => {
   const { ctx, page } = await offlineDevice(browser);
+  await go(page, 'Receive');
   await page.getByRole('button', { name: 'Listen with microphone' }).click();
   await expect(page.getByTestId('mic-status')).toContainText('Listening.');
   await page.getByRole('button', { name: 'Stop listening' }).click();
   await expect(page.getByRole('button', { name: 'Listen with microphone' })).toBeVisible();
   expect(await resources(page)).toEqual({ tracks: 1, stopped: 1, ctx: 1, closed: 1 });
+  await go(page, 'Board');
+  await go(page, 'Board');
   await expect(page.getByText('No messages yet')).toBeVisible();
   await ctx.close();
 });
 
 test('leaving the page releases the microphone', async ({ browser }) => {
   const { ctx, page } = await offlineDevice(browser);
+  await go(page, 'Receive');
   await page.getByRole('button', { name: 'Listen with microphone' }).click();
   await expect(page.getByTestId('mic-status')).toContainText('Listening.');
   // Same-origin navigation (served from cache offline); sessionStorage keeps the counters.
@@ -136,28 +143,34 @@ test('leaving the page releases the microphone', async ({ browser }) => {
   await ctx.close();
 });
 
-test('while listening, this device cannot send by sound', async ({ browser }) => {
+test('changing to Board stops listening before this device can send by sound', async ({ browser }) => {
   const { ctx, page } = await offlineDevice(browser);
+  await go(page, 'Post');
   await page.getByLabel('Name or callsign').fill('Ada');
   await page.getByLabel('Message', { exact: true }).fill('local');
+  await go(page, 'Post');
   await page.getByRole('button', { name: 'Post to board' }).click();
+  await go(page, 'Receive');
   await page.getByRole('button', { name: 'Listen with microphone' }).click();
   await expect(page.getByTestId('mic-status')).toContainText('Listening.');
+  await go(page, 'Board');
+  expect(await resources(page)).toEqual({ tracks: 1, stopped: 1, ctx: 1, closed: 1 });
   await page.locator('#board .cards > li').filter({ hasText: 'local' }).getByRole('button', { name: /^Send by sound/ }).click();
   const d = page.getByRole('dialog', { name: 'Send by sound' });
-  await expect(d.getByTestId('sound-busy')).toHaveText('This device is listening on its microphone. Stop listening before sending.');
-  await expect(d.getByRole('button', { name: 'Play sound' })).toBeDisabled();
+  await expect(d.getByTestId('sound-busy')).toHaveCount(0);
+  await expect(d.getByRole('button', { name: 'Play sound' })).toBeEnabled();
   await d.getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: 'Stop listening' }).click();
   await ctx.close();
 });
 
 test('denied microphone permission explains the WAV fallback', async ({ browser }) => {
   const { ctx, page } = await offlineDevice(browser, false);
+  await go(page, 'Receive');
   await page.getByRole('button', { name: 'Listen with microphone' }).click();
   await expect(page.getByTestId('mic-error')).toHaveText(
     'Microphone access was blocked. Allow the microphone in your browser settings, or decode a WAV file below.',
   );
+  await page.getByText('Use a WAV file instead', { exact: true }).click();
   await expect(page.getByLabel('Decode a sound file (WAV)')).toBeEnabled();
   await ctx.close();
 });

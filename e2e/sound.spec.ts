@@ -1,3 +1,4 @@
+import { go, importQr, importWav } from './navigation';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
@@ -32,10 +33,14 @@ async function goOffline(d: { ctx: BrowserContext; page: Page }) {
 }
 
 async function post(page: Page, author: string, body: string, kind: 'Check-in' | 'Help request' = 'Check-in') {
+  await go(page, 'Post');
   await page.getByLabel(kind, { exact: true }).check();
+  await go(page, 'Post');
   await page.getByLabel('Name or callsign').fill(author);
   await page.getByLabel('Message', { exact: true }).fill(body);
+  await go(page, 'Post');
   await page.getByRole('button', { name: 'Post to board' }).click();
+  await go(page, 'Board');
   await expect(card(page, body)).toBeVisible();
 }
 
@@ -44,6 +49,7 @@ const card = (page: Page, body: string) =>
 const boardCount = (page: Page) => page.locator('#board .cards > li').count();
 
 async function saveWav(page: Page, body: string, info: TestInfo, name: string): Promise<string> {
+  await go(page, 'Board');
   await card(page, body).getByRole('button', { name: /^Send by sound/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Send by sound' });
   await expect(dialog.getByTestId('sound-meta')).toContainText(/\d+ of 140 bytes · [\d.]+ seconds of audio/);
@@ -56,6 +62,7 @@ async function saveWav(page: Page, body: string, info: TestInfo, name: string): 
 }
 
 async function saveQr(page: Page, body: string, info: TestInfo, name: string): Promise<string> {
+  await go(page, 'Board');
   await card(page, body).getByRole('button', { name: /^Show QR/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Share by QR' });
   await expect(dialog.getByTestId('qr-image')).toBeVisible();
@@ -66,8 +73,8 @@ async function saveQr(page: Page, body: string, info: TestInfo, name: string): P
   return path;
 }
 
-const uploadWav = (page: Page, path: string) => page.getByLabel('Decode a sound file (WAV)').setInputFiles(path);
-const uploadQr = (page: Page, path: string) => page.getByLabel('Choose a QR image').setInputFiles(path);
+const uploadWav = importWav;
+const uploadQr = importQr;
 
 test.describe('sound transfer by WAV file between two offline devices', () => {
   test('A makes a WAV of a Unicode message, B decodes and keeps it, B re-shares by QR, A sees a duplicate', async ({ browser }, info) => {
@@ -87,6 +94,7 @@ test.describe('sound transfer by WAV file between two offline devices', () => {
 
     const body = 'Água ✓ 水 🙂 at gym';
     await post(A.page, 'Zoë', body, 'Help request');
+    await go(A.page, 'Board');
     await expect(card(A.page, body).getByTestId('sound-fit')).toContainText(/Sound: fits \(\d+ of 140 bytes\)/);
 
     const wav = await saveWav(A.page, body, info, 'a.wav');
@@ -100,13 +108,17 @@ test.describe('sound transfer by WAV file between two offline devices', () => {
 
     await uploadWav(B.page, wav);
     await expect(B.page.getByTestId('wav-status')).toContainText('Received a help request from Zoë. Saved on this device.');
+    await go(B.page, 'Board');
     await expect(card(B.page, body)).toContainText('Received from a sound file');
+    await go(B.page, 'Board');
     await expect(card(B.page, body)).toContainText('Author name not verified.');
     const id = pkt.ok ? pkt.packet.id : '';
+    await go(B.page, 'Board');
     await expect(card(B.page, body)).toContainText(`ID ${id}`);
 
     await B.page.reload();
     await expect(B.page.getByTestId('network-status')).toHaveText('Network: offline');
+    await go(B.page, 'Board');
     await expect(card(B.page, body)).toContainText('Received from a sound file');
 
     // Same content by QR from B: A already has it.
@@ -114,6 +126,7 @@ test.describe('sound transfer by WAV file between two offline devices', () => {
     expect(JSON.parse(decodePngFile(png)!.text)).toMatchObject({ id, a: 'Zoë', b: body, t: pkt.ok ? pkt.packet.createdAt : '' });
     await uploadQr(A.page, png);
     await expect(A.page.getByTestId('receive-status')).toContainText('You already have this message. Nothing changed.');
+    await go(A.page, 'Board');
     await expect(card(A.page, body)).toContainText('Created on this device.');
     expect(await boardCount(A.page)).toBe(1);
 
@@ -132,6 +145,7 @@ test.describe('sound transfer by WAV file between two offline devices', () => {
     const first = info.outputPath('first.wav');
     await writeMessageWav(first, f);
     await uploadWav(B.page, first);
+    await go(B.page, 'Board');
     await expect(card(B.page, 'Original by sound')).toBeVisible();
     const forged = info.outputPath('forged.wav');
     await writeMessageWav(forged, { ...f, body: 'Changed by sound' });
@@ -140,7 +154,9 @@ test.describe('sound transfer by WAV file between two offline devices', () => {
       'Conflict: a different message with the same ID is already on this device. The stored message was kept and this sound was ignored.',
     );
     await B.page.reload();
+    await go(B.page, 'Board');
     await expect(card(B.page, 'Original by sound')).toBeVisible();
+    await go(B.page, 'Board');
     await expect(card(B.page, 'Changed by sound')).toHaveCount(0);
     await B.ctx.close();
   });
@@ -170,8 +186,10 @@ test.describe('sound transfer by WAV file between two offline devices', () => {
       await expect(B.page.getByTestId('wav-error'), name).toContainText(re, { timeout: 20_000 });
       await expect(B.page.getByTestId('wav-error'), name).toContainText('Nothing was saved.');
     }
+    await go(B.page, 'Board');
     await expect(B.page.getByText('No messages yet')).toBeVisible();
     await B.page.reload();
+    await go(B.page, 'Board');
     await expect(B.page.getByText('No messages yet')).toBeVisible();
     await B.ctx.close();
   });
@@ -182,7 +200,9 @@ test.describe('sound transfer by WAV file between two offline devices', () => {
     const evil = '<img src=x onerror="window.__pwned=1">';
     await writeMessageWav(path, { id: '0f8fad5b-d9cb-469f-a165-70867728950e', kind: 'help', author: '<b>M</b>', body: evil, createdAt: '2026-12-01T10:00:00.000Z' });
     await uploadWav(B.page, path);
+    await go(B.page, 'Board');
     await expect(card(B.page, evil)).toBeVisible();
+    await go(B.page, 'Board');
     await expect(card(B.page, evil).locator('img, b')).toHaveCount(0);
     expect(await B.page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
     await B.ctx.close();
@@ -192,6 +212,7 @@ test.describe('sound transfer by WAV file between two offline devices', () => {
 test.describe('sound eligibility', () => {
   test('long messages are QR-only, with the byte count explained, and still transfer by QR', async ({ page }) => {
     await page.goto('/chirrelay/');
+    await go(page, 'Post');
     await page.getByLabel('Name or callsign').fill('Ada');
     await page.getByLabel('Message', { exact: true }).fill('x'.repeat(111));
     await expect(page.getByTestId('sound-count')).toHaveText('Sound: too long (141 / 140 bytes), QR only');
@@ -204,6 +225,7 @@ test.describe('sound eligibility', () => {
     await expect(c.getByRole('button', { name: /^Show QR/ })).toBeVisible();
     // Multibyte: 38 emoji = 152 bytes of text, over the sound limit though only 38 characters.
     await post(page, 'Ada', '🙂'.repeat(38));
+    await go(page, 'Board');
     await expect(card(page, '🙂'.repeat(38)).getByTestId('sound-fit')).toHaveText('Sound: too long (182 of 140 bytes). Share by QR.');
   });
 });
@@ -223,18 +245,20 @@ test.describe('playback', () => {
     await post(page, 'Ada', 'ok');
     await card(page, 'ok').getByRole('button', { name: /^Send by sound/ }).click();
     const d = page.getByRole('dialog', { name: 'Send by sound' });
+    await d.getByText('Sound details', { exact: true }).click();
     await expect(d.getByTestId('sound-meta')).toBeVisible();
-    await expect(d.getByText('about 10 to 30 cm apart')).toBeVisible();
+    await expect(d.getByText('Bring the speaker close to its microphone.', { exact: false })).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { __starts: number }).__starts)).toBe(0);
 
     await d.getByRole('button', { name: 'Play sound' }).click();
     await expect(d.getByTestId('sound-status')).toContainText(/Playing… \d+ s left/);
     expect(await page.evaluate(() => (window as unknown as { __starts: number }).__starts)).toBe(1);
-    // Listening is blocked on this device while it sends.
-    await expect(page.getByRole('button', { name: 'Listen with microphone' })).toBeDisabled();
+    // Modal playback blocks navigation to live receiving.
+    await expect(d).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Listen with microphone', includeHidden: true })).toBeDisabled();
     await d.getByRole('button', { name: 'Cancel sound' }).click();
     await expect(d.getByTestId('sound-status')).toHaveText('Sound cancelled. Nothing more was sent.');
-    await expect(page.getByRole('button', { name: 'Listen with microphone' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Listen with microphone', includeHidden: true })).toBeEnabled();
 
     await d.getByRole('button', { name: 'Play sound' }).click();
     await expect(d.getByTestId('sound-status')).toContainText('Finished playing. This does not confirm the message arrived.', { timeout: 15_000 });
@@ -280,6 +304,9 @@ test.describe('playback', () => {
       .poll(() => page.evaluate(() => (window as unknown as { __ctx: AudioContext[] }).__ctx.map((c) => c.state)))
       .toEqual(['closed']);
     // Sending ended with the dialog, so listening is allowed again.
+    await go(page, 'Receive');
+    const soundMode = page.getByRole('group', { name: 'Receive transport' }).getByRole('button', { name: 'Sound', exact: true });
+    if (await soundMode.isVisible()) await soundMode.click();
     await expect(page.getByRole('button', { name: 'Listen with microphone' })).toBeEnabled();
   });
 
@@ -290,8 +317,10 @@ test.describe('playback', () => {
     });
     const page = await ctx.newPage();
     await page.goto('/chirrelay/');
+    await go(page, 'Receive');
     await expect(page.getByTestId('no-mic')).toHaveText('Microphone listening is not available in this browser. Decode a WAV file instead.');
     await expect(page.getByRole('button', { name: 'Listen with microphone' })).toHaveCount(0);
+    await page.getByText('Use a WAV file instead', { exact: true }).click();
     await expect(page.getByLabel('Decode a sound file (WAV)')).toBeEnabled();
     await ctx.close();
   });

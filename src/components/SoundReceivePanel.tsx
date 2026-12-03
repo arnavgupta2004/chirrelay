@@ -3,8 +3,10 @@ import { canListen, listen, MAX_LISTEN_MS, MicPermissionError, type Listener } f
 import type { ReceiveOutcome } from '../lib/receive';
 import { decodeRecording, DecodeTimeoutError } from '../lib/sound';
 import { parseWav, WAV_LIMITS, WavError } from '../lib/wav';
+import { SignalIcon } from './SignalIcon';
 
 interface Props {
+  active: boolean;
   disabled: boolean;
   /** True while this device is playing a sound. */
   sending: boolean;
@@ -13,7 +15,7 @@ interface Props {
 }
 
 type Mic = 'off' | 'asking' | 'listening' | 'receiving';
-type Feedback = { tone: 'ok' | 'error' | 'info'; text: string } | null;
+type Feedback = { tone: 'ok' | 'duplicate' | 'error' | 'info'; text: string } | null;
 
 function micErrorText(name: string): string {
   if (name === 'NotAllowedError' || name === 'SecurityError') {
@@ -24,7 +26,7 @@ function micErrorText(name: string): string {
   return 'The microphone could not be started. Decode a WAV file below instead.';
 }
 
-export function SoundReceivePanel({ disabled, sending, onListeningChange, onBytes }: Props) {
+export function SoundReceivePanel({ active, disabled, sending, onListeningChange, onBytes }: Props) {
   const uid = useId();
   const [mic, setMic] = useState<Mic>('off');
   const [micFeedback, setMicFeedback] = useState<Feedback>(null);
@@ -40,6 +42,7 @@ export function SoundReceivePanel({ disabled, sending, onListeningChange, onByte
     listener.current?.stop();
     listener.current = null;
     setMic('off');
+    setMicFeedback((fb) => fb?.tone === 'info' || fb?.text.includes('Still listening') ? null : fb);
   }, []);
 
   // Release the microphone when this view unmounts or the page is left.
@@ -51,15 +54,18 @@ export function SoundReceivePanel({ disabled, sending, onListeningChange, onByte
     };
   }, [stopListening]);
 
-  useEffect(() => onListeningChange(mic !== 'off'), [mic, onListeningChange]);
+  useEffect(() => {
+    if (!active) stopListening();
+    onListeningChange(active && mic !== 'off');
+  }, [active, mic, onListeningChange, stopListening]);
 
   const outcome = (o: ReceiveOutcome): Feedback => ({
-    tone: o.type === 'added' || o.type === 'duplicate' ? 'ok' : 'error',
+    tone: o.type === 'added' ? 'ok' : o.type === 'duplicate' ? 'duplicate' : 'error',
     text: o.text,
   });
 
   const startListening = async () => {
-    if (sending) return;
+    if (sending || !active) return;
     const my = ++session.current;
     setMic('asking');
     setMicFeedback({ tone: 'info', text: 'Waiting for microphone permission. Your browser may ask you to allow it.' });
@@ -147,7 +153,7 @@ export function SoundReceivePanel({ disabled, sending, onListeningChange, onByte
   const Fb = ({ fb, id }: { fb: Feedback; id: string }) => (
     <>
       <div role="status" aria-live="polite" data-testid={`${id}-status`}>
-        {fb && fb.tone !== 'error' && <p className={fb.tone === 'ok' ? 'banner ok' : 'banner info'}>{fb.text}</p>}
+        {fb && fb.tone !== 'error' && <p className={`banner ${fb.tone === 'ok' ? 'ok' : fb.tone === 'duplicate' ? 'duplicate' : 'info'}`}>{fb.text}</p>}
       </div>
       <div role="alert" data-testid={`${id}-error`}>
         {fb?.tone === 'error' && <p className="banner error">{fb.text}</p>}
@@ -156,18 +162,17 @@ export function SoundReceivePanel({ disabled, sending, onListeningChange, onByte
   );
 
   return (
-    <section aria-labelledby={`${uid}-t`} className="panel">
-      <h2 id={`${uid}-t`}>Receive by sound</h2>
+    <section aria-labelledby={`${uid}-t`} className="panel receive-panel" data-transport="sound" data-state={mic}>
+      <div className="transport-heading"><SignalIcon /><span className="eyebrow">Acoustic transfer</span></div>
+      <h3 id={`${uid}-t`}>Listen for a message</h3>
       <p className="lede">
-        Short messages can travel as an audible signal. Sound is decoded on this device only and is never recorded or
-        uploaded.
+        Start listening, then ask the other person to play their signal. Short messages and receipts can travel by sound.
       </p>
 
-      <h3 className="sub">Live microphone</h3>
       {micSupported ? (
         <div className="cam">
           {mic === 'off' ? (
-            <button type="button" className="btn" onClick={() => void startListening()} disabled={disabled || sending}>
+            <button type="button" className="btn primary" onClick={() => void startListening()} disabled={disabled || sending}>
               Listen with microphone
             </button>
           ) : (
@@ -188,7 +193,8 @@ export function SoundReceivePanel({ disabled, sending, onListeningChange, onByte
       )}
       <Fb fb={micFeedback} id="mic" />
 
-      <h3 className="sub">Sound file</h3>
+      <details className="upload-fallback">
+      <summary>Use a WAV file instead</summary>
       <div className="field file">
         <label htmlFor={`${uid}-wav`}>Decode a sound file (WAV)</label>
         <input
@@ -205,6 +211,7 @@ export function SoundReceivePanel({ disabled, sending, onListeningChange, onByte
           {WAV_LIMITS.maxFileBytes / 1024 / 1024} MB.
         </p>
       </div>
+      </details>
       <Fb fb={fileFeedback} id="wav" />
     </section>
   );

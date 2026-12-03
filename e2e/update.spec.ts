@@ -1,3 +1,4 @@
+import { go, importQr, importWav } from './navigation';
 import { expect, test } from '@playwright/test';
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -54,8 +55,10 @@ test('updates preserve messages and old-tab lazy assets; failed installs keep th
     const page = await context.newPage();
     await page.goto(`${origin}/chirrelay/`);
     await expect(page.getByTestId('offline-ready')).toHaveText('Offline ready');
+    await go(page, 'Post');
     await page.getByLabel('Name or callsign').fill('Ada');
     await page.getByLabel('Message', { exact: true }).fill('Kept through release');
+    await go(page, 'Post');
     await page.getByRole('button', { name: 'Post to board' }).click();
     await expect(page.getByRole('listitem').filter({ hasText: 'Kept through release' })).toBeVisible();
     await page.evaluate(async () => {

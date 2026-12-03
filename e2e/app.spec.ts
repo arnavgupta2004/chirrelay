@@ -1,11 +1,15 @@
+import { go, importQr, importWav } from './navigation';
 import AxeBuilder from '@axe-core/playwright';
 import { PNG } from 'pngjs';
 import { expect, test, type Page } from '@playwright/test';
 
 async function post(page: Page, name: string, body: string, kind: 'Check-in' | 'Help request' = 'Check-in') {
+  await go(page, 'Post');
   await page.getByLabel(kind, { exact: true }).check();
+  await go(page, 'Post');
   await page.getByLabel('Name or callsign').fill(name);
   await page.getByLabel('Message', { exact: true }).fill(body);
+  await go(page, 'Post');
   await page.getByRole('button', { name: 'Post to board' }).click();
 }
 
@@ -15,6 +19,7 @@ const card = (page: Page, text: string) => page.getByRole('listitem').filter({ h
 test.describe('message board (production build)', () => {
   test('creates a valid message and shows kind, time, status, id', async ({ page }) => {
     await page.goto('/chirrelay/');
+    await go(page, 'Board');
     await expect(page.getByText('No messages yet')).toBeVisible();
     await post(page, 'Ada', 'Safe at the library.');
     const card = page.getByRole('listitem').filter({ hasText: 'Safe at the library.' });
@@ -30,6 +35,7 @@ test.describe('message board (production build)', () => {
 
   test('rejects invalid input with understandable errors and focuses the first invalid field', async ({ page }) => {
     await page.goto('/chirrelay/');
+    await go(page, 'Post');
     await page.getByRole('button', { name: 'Post to board' }).click();
     await expect(page.getByText('Enter your name or callsign.')).toBeVisible();
     await expect(page.getByText('Write a message.')).toBeVisible();
@@ -37,35 +43,49 @@ test.describe('message board (production build)', () => {
     await expect(page.getByLabel('Name or callsign')).toHaveAttribute('aria-invalid', 'true');
     await expect(page.getByLabel('Name or callsign')).toHaveAccessibleDescription('Enter your name or callsign.');
 
+    await go(page, 'Post');
     await page.getByLabel('Name or callsign').fill('Ada');
     await page.getByLabel('Message', { exact: true }).fill('x'.repeat(281));
+    await go(page, 'Post');
     await page.getByRole('button', { name: 'Post to board' }).click();
     await expect(page.getByText('Message must be 280 characters or fewer.')).toBeVisible();
     await expect(page.getByLabel('Message', { exact: true })).toBeFocused();
+    await go(page, 'Board');
+    await go(page, 'Board');
     await expect(page.getByText('No messages yet')).toBeVisible();
   });
 
   test('keeps messages after refresh and after closing and reopening a page', async ({ context, page }) => {
     await page.goto('/chirrelay/');
     await post(page, 'Bo', 'Need water at 5th St.', 'Help request');
+    await go(page, 'Board');
     await expect(card(page, 'Need water at 5th St.')).toBeVisible();
 
     await page.reload();
+    await go(page, 'Board');
     await expect(card(page, 'Need water at 5th St.')).toBeVisible();
+    await go(page, 'Board');
     await expect(card(page, 'Need water at 5th St.')).toContainText('Help request');
 
     await page.close();
     const page2 = await context.newPage();
     await page2.goto('/chirrelay/');
+    await go(page2, 'Board');
     await expect(card(page2, 'Need water at 5th St.')).toBeVisible();
   });
 
   test('can be completed using only the keyboard', async ({ page }) => {
     await page.goto('/chirrelay/');
-    // Tab past the skip link to the form: skip link, then radios, name, message, submit.
+    // Navigate to Post using the real destination links, then complete the form.
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Skip to messages' })).toBeFocused();
     await expect(page.getByRole('link', { name: 'Skip to messages' })).toBeInViewport();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Board', exact: true })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Post', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Post a message', exact: true })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.getByLabel('Check-in')).toBeFocused();
     await page.keyboard.press('ArrowRight'); // radio group: choose Help request
@@ -77,6 +97,8 @@ test.describe('message board (production build)', () => {
     await expect(page.getByLabel('Message', { exact: true })).toBeFocused();
     await page.keyboard.type('Keyboard only message');
     await page.keyboard.press('Tab');
+    await expect(page.getByText('Transfer size details', { exact: true })).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: 'Post to board' })).toBeFocused();
     await page.keyboard.press('Enter');
     const card = page.getByRole('listitem').filter({ hasText: 'Keyboard only message' });
@@ -85,6 +107,7 @@ test.describe('message board (production build)', () => {
 
   test('focus indicator is visible on keyboard focus', async ({ page }) => {
     await page.goto('/chirrelay/');
+    await go(page, 'Post');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await page.getByLabel('Name or callsign').focus();
@@ -132,9 +155,11 @@ test.describe('accessibility', () => {
       expect(r.violations.map((v) => `${when}: ${v.id} ${v.nodes.map((n) => n.target).join(',')}`)).toEqual([]);
     };
     await scan('empty');
+    await go(page, 'Post');
     await page.getByRole('button', { name: 'Post to board' }).click();
     await scan('invalid');
     await post(page, 'Ada', 'Hello board');
+    await go(page, 'Board');
     await expect(card(page, 'Hello board')).toBeVisible();
     await scan('populated');
   });
@@ -152,6 +177,7 @@ test.describe('accessibility', () => {
   test('reduced motion disables transitions and animations', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/chirrelay/');
+    await go(page, 'Post');
     const d = await page.getByRole('button', { name: 'Post to board' }).evaluate((el) => {
       const s = getComputedStyle(el);
       return { td: s.transitionDuration, ad: s.animationName };
@@ -197,6 +223,7 @@ test.describe('offline / PWA (production build)', () => {
     expect(verified.urls.some((u) => u.endsWith('.css'))).toBe(true);
 
     await post(page, 'Ada', 'Saved while online');
+    await go(page, 'Board');
     await expect(card(page, 'Saved while online')).toBeVisible();
 
     // Go offline and reload.
@@ -205,17 +232,22 @@ test.describe('offline / PWA (production build)', () => {
     await expect(page.getByTestId('offline-ready')).toHaveText('Offline ready'); // still true: separate signal
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Chirrelay' })).toBeVisible();
+    await go(page, 'Board');
     await expect(card(page, 'Saved while online')).toBeVisible();
     await expect(page.getByTestId('network-status')).toHaveText('Network: offline');
     await expect(page.getByTestId('offline-ready')).toHaveText('Offline ready');
 
     await post(page, 'Bo', 'Created while offline', 'Help request');
+    await go(page, 'Board');
     await expect(card(page, 'Created while offline')).toBeVisible();
 
     await page.reload();
+    await go(page, 'Board');
     await expect(card(page, 'Created while offline')).toBeVisible();
+    await go(page, 'Board');
     await expect(card(page, 'Saved while online')).toBeVisible();
     await page.goto('/chirrelay/relay/check?trial=1');
+    await go(page, 'Board');
     await expect(card(page, 'Created while offline')).toBeVisible();
     await expect(page.getByTestId('offline-ready')).toHaveText('Offline ready');
 
@@ -223,6 +255,7 @@ test.describe('offline / PWA (production build)', () => {
     await page.close();
     const p2 = await context.newPage();
     await p2.goto('/chirrelay/');
+    await go(p2, 'Board');
     await expect(card(p2, 'Created while offline')).toBeVisible();
 
     await context.setOffline(false);

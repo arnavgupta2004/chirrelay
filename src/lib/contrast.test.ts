@@ -20,20 +20,20 @@ const pairs: [string, string, string][] = [
   ['amber headings on panel', v('amber'), v('panel')],
   ['ok text on panel', v('ok'), v('panel')],
   ['ok text on page (badge)', v('ok'), v('case')],
-  ['ok text on banner', v('ok'), '#15140f'],
+  ['ok text on banner', v('ok'), v('ok-bg')],
   ['error text on panel', v('bad'), v('panel')],
-  ['error text on banner', v('bad'), '#15140f'],
-  ['info text on banner', v('text'), '#15140f'],
+  ['error text on banner', v('bad'), v('bad-bg')],
+  ['info text on banner', v('text'), v('raised')],
   ['sound sub-heading on panel', v('text'), v('panel')],
-  ['sound fit line on card', v('ink'), v('paper')],
+  ['sound fit line on card', v('muted'), v('panel')],
   ['file input text on page', v('text'), v('case')],
-  ['input text on paper', v('ink'), v('paper')],
-  ['card text on paper', v('ink'), v('paper')],
-  ['help heading on paper', v('help'), v('paper')],
-  ['card id text on paper', '#4a4638', v('paper')],
-  ['button text on amber', '#000000', v('amber')],
-  ['button text on hover amber', '#000000', '#ffc85c'],
-  ['selected segment text', v('text'), '#3a3320'],
+  ['input text on charcoal', v('text'), v('case')],
+  ['card text on charcoal', v('text'), v('panel')],
+  ['help heading on card', v('amber'), v('panel')],
+  ['card id text', v('muted'), v('panel')],
+  ['button text on amber', v('ink'), v('amber')],
+  ['button text on hover amber', v('ink'), '#ffd18a'],
+  ['selected segment text', v('amber'), '#302b20'],
 ];
 
 describe('color contrast (WCAG AA, normal text >= 4.5:1)', () => {
@@ -45,12 +45,13 @@ describe('color contrast (WCAG AA, normal text >= 4.5:1)', () => {
     });
   }
 
-  it('focus outline (#fff) vs page and panel is >= 3:1', () => {
-    expect(contrastRatio('#ffffff', v('case'))).toBeGreaterThanOrEqual(3);
-    expect(contrastRatio('#ffffff', v('panel'))).toBeGreaterThanOrEqual(3);
+  it('actual amber focus outline vs page and panel is >= 3:1', () => {
+    expect(contrastRatio(v('amber'), v('case'))).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(v('amber'), v('panel'))).toBeGreaterThanOrEqual(3);
   });
 
-  it('input fill (paper) stands out from the panel by >= 3:1 (field boundary)', () => {
-    expect(contrastRatio(v('paper'), v('panel'))).toBeGreaterThanOrEqual(3);
+  it('actual input border stands out from fill and panel by >= 3:1', () => {
+    expect(contrastRatio(v('edge'), v('panel'))).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(v('edge'), v('case'))).toBeGreaterThanOrEqual(3);
   });
 });

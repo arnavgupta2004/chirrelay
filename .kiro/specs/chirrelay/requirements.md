@@ -34,12 +34,15 @@ User story: As a community member, I want to post a short check-in or help reque
 
 ## R3. Viewing and accessibility [Implemented]
 
-1. Each message shows its kind, creation time (in a `<time>` element), author, status, and ID.
+1. Each message prioritizes content, kind, creation time and author. Origin and matching acknowledgement text remain explicit; full IDs, fingerprints and exact sizes are available in expandable details.
 2. An empty board shows an empty-state message.
 3. Every control is reachable and operable by keyboard alone; focus is visible with at least a 3px outline.
 4. Normal text has contrast of at least 4.5:1 against its background.
 5. With `prefers-reduced-motion: reduce`, no transitions or animations run.
 6. The layout works at 320 px width without horizontal scrolling.
+7. Board is the primary destination, with Board/Post/Receive/Receipts navigation. Desktop uses wide layouts; mobile shows one focused destination with reachable navigation.
+8. Drafts survive destination changes. Network status and offline readiness remain separate and visible. The prototype limitation remains accessible.
+9. Receive prioritizes live camera/microphone actions, with secondary image/WAV disclosures. Switching destinations or mobile transport releases capture, including late permission results. Decorations never imply live signal strength or delivery.
 
 ## R9. Offline app shell [Implemented, increment 2]
 
@@ -71,7 +74,7 @@ User story: As a community member, I want to post a short check-in or help reque
 
 1. A message whose acoustic packet is at most 140 bytes (ggwave's real payload limit) is encoded to an audible signal and decoded on another device into the identical message (same `id`, `createdAt`, `body`, `author`, `kind`).
 2. Sound imports use the same strict validator and the same store import as QR, so a message received by sound and by QR is a duplicate, and different content under one ID is a conflict.
-3. Each message and the composer show whether it fits in sound and its byte count. Longer messages stay transferable by QR. Multipart sound is out of scope.
+3. Each message and the composer explain sound eligibility in plain language, with exact byte counts in expandable details. Longer messages stay transferable by QR. Multipart sound is out of scope.
 4. Audio plays only after an explicit "Play sound" action. Playback shows status and can be cancelled. Finishing playback is not reported as delivery.
 5. Listening starts only after an explicit action and asks for microphone permission. The app shows listening, signal detected, received, duplicate, conflict and error states, and releases the microphone, audio context and decoder on stop, success, timeout (2 minutes) and leaving the page.
 6. A device cannot send and listen by sound at the same time.

@@ -8,8 +8,9 @@ Test the deployed prototype at **https://arnavgupta2004.github.io/chirrelay/**. 
 
 ## Implemented
 
-- Post a check-in or help request. Name: 1 to 40 characters. Message: 1 to 280 characters (an emoji counts as one), and the QR packet must be 900 bytes or less. A live counter shows both.
-- Field-level validation errors. Focus moves to the first invalid field.
+- **Board-first console.** Board, Post, Receive and Receipts have clear navigation, with a desktop side rail and reachable mobile bottom navigation. Drafts survive destination changes. Local/received origins and matching receipts are distinct; IDs, fingerprints and exact transfer sizes sit in expandable details. See [the design and reviewed screenshots](docs/design.md).
+- Post a check-in or help request. Name: 1 to 40 characters. Message: 1 to 280 characters (an emoji counts as one), and the QR packet must be 900 bytes or less. Character and sound-eligibility cues are immediate; exact byte counts are in Transfer size details.
+- Field-level validation errors. Focus moves to the first invalid field. Posting returns to Board with a save announcement.
 - Each message has a UUID and a creation time, and shows whether it was created on this device or received by QR.
 - Messages are stored in the browser's IndexedDB. Adding an existing ID never overwrites it.
 - **QR transfer.** Every message has a "Show QR" button that opens a dialog with the code, "Save QR image" and "Full screen". "Receive a message" scans with the camera, or reads a chosen image file in browsers without camera access or permission. Received messages can be shared again by QR.
@@ -118,7 +119,7 @@ Sound transfer. These are three different levels of testing, and only the first 
    - "Listen with microphone" shows "Signal detected", then receives the message as "Received by microphone". Listening again gives a duplicate.
    - Instrumented counts show one microphone track stopped and one audio context closed on success, on "Stop listening", and when leaving the page.
    - Denied permission is explained, and the WAV option stays available.
-   - While listening, "Play sound" is disabled. While playing, "Listen with microphone" is disabled.
+   - Changing destinations stops capture before sharing. While playing, listening remains blocked; closing the dialog releases playback and lets the user return to Receive.
    - The ggwave chunk and the worklet are in the offline cache and work after an offline reload.
 3. **Real speaker to microphone: not tested.** No sound has been played through a speaker and picked up by a physical microphone.
 
@@ -128,7 +129,7 @@ Accessibility checks:
 
 - axe-core reports no WCAG 2.0/2.1 A or AA violations in the empty, invalid and populated states, with the QR dialog open, after a receive error, and with the sound dialog open at 320 px.
 - A visible focus outline of at least 3 px; polite live regions for success; alerts for errors and conflicts; no transitions or animations under reduced motion.
-- Color contrast is calculated from the actual CSS values (`src/lib/contrast.test.ts`). Every normal text pair is at least 6.00:1.
+- Color contrast is calculated from actual CSS values and rendered foreground/background colours. Covered normal text meets 4.5:1, with input/focus boundaries at least 3:1.
 
 Unit tests (Vitest) cover validation, ID uniqueness, persistence, ordering, dedup, legacy records, the QR and sound packet formats, every strict-decoding rule, capacity boundaries, the WAV reader and writer, real ggwave encode/decode round trips, and import outcomes (added, duplicate, conflict) across transports.
 
@@ -139,6 +140,8 @@ Chromium's **simulated microphone** receives a generated receipt waveform, retai
 Four bounded `fast-check` properties cover QR/acoustic packet round trips with Unicode, duplicate imports leaving records unchanged, receipt imports preserving original messages, and wrong fingerprints never matching, including receipt-before-message order. They use 60 runs each with fixed seeds `20261201`–`20261204`. Replay with `FC_SEED` and `FC_PATH` if a failure prints a shrink path.
 
 The acknowledgement increment's full verification passed on December 3, 2026: **124 unit/property tests**, including 240 generated property cases, **46 production-browser tests**, production build/type-check, and `git diff --check`. The full suite ran through the native Kiro verification hook described below.
+
+The product-design pass verifies all **54 production-browser cases**, including navigation, drafts, capture cleanup, offline persistence and the existing receipt round trip. Layouts at 320, 390, 768 and 1600px, all destinations and QR/sound dialogs were checked. Fifteen mobile/desktop screenshots were captured and visually reviewed; they use synthetic test content. No physical-device trial has been performed by the agent.
 
 ## Limitations
 

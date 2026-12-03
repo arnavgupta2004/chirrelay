@@ -57,8 +57,8 @@ export function QrDialog({ message, kindLabel, onClose }: Props) {
         <>
           <h2 id={`${uid}-t`}>Share by QR</h2>
           <p className="qr-help">
-            Open Chirrelay on another device, choose <strong>Receive a message or acknowledgement</strong>, and scan this code or load the
-            saved image. No network is needed.
+            On the other device, open <strong>Receive</strong> and choose <strong>Scan with camera</strong>.
+            A saved QR image works too. No network is needed.
           </p>
           <p className="qr-sub">
             {kindLabel} from <bdi>{message.author}</bdi>
@@ -83,10 +83,10 @@ export function QrDialog({ message, kindLabel, onClose }: Props) {
                 alt={`QR code containing this ${kindLabel.toLowerCase()}`}
                 data-testid="qr-image"
               />
-              <p className="qr-meta">
+              <details className="technical"><summary>QR details</summary><p className="qr-meta">
                 {state.qr.bytes} of {MAX_PACKET_BYTES} bytes · QR version {state.qr.version} ({state.qr.modules}×
                 {state.qr.modules})
-              </p>
+              </p></details>
               <div className="qr-actions">
                 <a className="btn" href={state.qr.dataUrl} download={`chirrelay-${message.id.slice(0, 8)}.png`}>
                   Save QR image

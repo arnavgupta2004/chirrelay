@@ -121,10 +121,9 @@ export function SoundDialog({ message, kindLabel, listening, onSendingChange, on
             {kindLabel} from <bdi>{message.author}</bdi>
           </p>
           <ol className="steps">
-            <li>On the other device, open Chirrelay and press <strong>Listen with microphone</strong>.</li>
-            <li>Hold the two devices close together: about 10 to 30 cm apart, speaker facing the microphone.</li>
-            <li>Turn this device's volume up to about two thirds. Keep the room quiet and don't talk while it plays.</li>
-            <li>Press <strong>Play sound</strong> and wait until it finishes.</li>
+            <li>On the other device, open <strong>Receive</strong> and choose <strong>Listen with microphone</strong>.</li>
+            <li>Bring the speaker close to its microphone. Keep the room quiet and turn the volume up.</li>
+            <li>Press <strong>Play sound</strong>, then check the receiving device.</li>
           </ol>
 
           {size > ACOUSTIC_MAX_BYTES && (
@@ -141,9 +140,10 @@ export function SoundDialog({ message, kindLabel, listening, onSendingChange, on
 
           {signal && (
             <>
-              <p className="qr-meta" data-testid="sound-meta">
+              <p className="sound-duration">A short signal · about {signal.seconds.toFixed(1)} seconds</p>
+              <details className="technical"><summary>Sound details</summary><p className="qr-meta" data-testid="sound-meta">
                 {signal.bytes} of {ACOUSTIC_MAX_BYTES} bytes · {signal.seconds.toFixed(1)} seconds of audio
-              </p>
+              </p></details>
               {!canPlay() && <p className="note">This browser cannot play generated audio. Save the WAV file instead.</p>}
               {listening && !playing && (
                 <p className="note" data-testid="sound-busy">
@@ -157,7 +157,7 @@ export function SoundDialog({ message, kindLabel, listening, onSendingChange, on
                   </button>
                 ) : (
                   canPlay() && (
-                    <button type="button" className="btn" onClick={() => void play()} disabled={listening}>
+                    <button type="button" className="btn primary" onClick={() => void play()} disabled={listening}>
                       Play sound
                     </button>
                   )
@@ -169,7 +169,7 @@ export function SoundDialog({ message, kindLabel, listening, onSendingChange, on
             </>
           )}
 
-          <div role="status" aria-live="polite" data-testid="sound-status">
+          <div role="status" aria-live="polite" data-testid="sound-status" data-state={state.s}>
             {state.s === 'playing' && <p className="banner info">Playing… {state.left} s left. Keep the devices still.</p>}
             {state.s === 'finished' && (
               <p className="banner info">
