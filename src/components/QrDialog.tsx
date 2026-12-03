@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { Message } from '../lib/message';
-import { MAX_PACKET_BYTES, messageToPacket, utf8Length } from '../lib/packet';
+import { MAX_PACKET_BYTES, utf8Length } from '../lib/packet';
+import { transferToQr, type TransferFields, isReceiptFields } from '../lib/transfer';
 import { renderPacketQr, type RenderedQr } from '../lib/qr';
 
 interface Props {
-  message: Message | null;
+  message: TransferFields | null;
   kindLabel: string;
   onClose: () => void;
 }
@@ -31,7 +31,7 @@ export function QrDialog({ message, kindLabel, onClose }: Props) {
   useEffect(() => {
     if (!message) return;
     let alive = true;
-    const packet = messageToPacket(message);
+    const packet = transferToQr(message);
     const bytes = utf8Length(packet);
     if (bytes > MAX_PACKET_BYTES) {
       setState({ s: 'too-large', bytes });
@@ -57,7 +57,7 @@ export function QrDialog({ message, kindLabel, onClose }: Props) {
         <>
           <h2 id={`${uid}-t`}>Share by QR</h2>
           <p className="qr-help">
-            Open Chirrelay on another device, choose <strong>Receive a message</strong>, and scan this code or load the
+            Open Chirrelay on another device, choose <strong>Receive a message or acknowledgement</strong>, and scan this code or load the
             saved image. No network is needed.
           </p>
           <p className="qr-sub">
@@ -71,7 +71,7 @@ export function QrDialog({ message, kindLabel, onClose }: Props) {
           )}
           {state.s === 'too-large' && (
             <p className="banner error" role="alert">
-              This message is too large to share by QR ({state.bytes} of {MAX_PACKET_BYTES} bytes).
+              This {isReceiptFields(message) ? 'acknowledgement' : 'message'} is too large to share by QR ({state.bytes} of {MAX_PACKET_BYTES} bytes).
             </p>
           )}
           {state.s === 'ready' && (

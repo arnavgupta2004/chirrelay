@@ -22,7 +22,7 @@ interface Message {
   author: string;      // 1..40
   body: string;        // 1..280
   createdAt: string;   // ISO 8601 UTC
-  status: 'local';     // later: 'relayed' | 'acknowledged'
+  status: 'local';     // acknowledgement is derived from separate receipts
 }
 ```
 
@@ -140,7 +140,7 @@ Binary, big-endian, at most 140 bytes:
 - Overhead is 27 bytes, leaving **113 bytes for author and body together**. For example, author "Ada" leaves 110 ASCII characters, 36 CJK characters (3 bytes each), or 27 emoji (4 bytes each).
 - It carries the same immutable fields as the QR packet, and nothing else.
 - Decoding checks the header, version, size, CRC, type byte, author length and strict UTF-8. It then **rebuilds the canonical QR packet text and runs the QR validator** (`decodePacketText`), so both transports accept exactly the same messages and produce identical `ValidPacket`s. Both then go through `store.importPacket`, so duplicates and conflicts behave the same across transports.
-- A version other than 1 is reported as unsupported. A first nibble other than `0xC` is "not Chirrelay data".
+- A version other than 1 is reported as unsupported by the message decoder. Transfer dispatch also accepts `0xC2` receipts. A first nibble other than `0xC` is "not Chirrelay data".
 
 ### Local record
 
@@ -176,11 +176,26 @@ Received messages gain `receivedVia: 'qr' | 'audio-file' | 'microphone'` (local 
 - AS6: Playback starts only on Play, can be cancelled, stops when the dialog closes, blocks listening, and does not claim delivery.
 - AS7: The ggwave chunk and the worklet are in Cache Storage and work after an offline reload.
 
+## Acknowledgement receipts (increment 6)
+
+Message QR v1 and binary `0xC1` remain unchanged. A receipt is a separate immutable record. Its version-2 QR JSON is serialized with this exact key order:
+
+`{"v":2,"id":"<receipt UUID v4>","k":"receipt","m":"<message UUID v4>","h":"<64 lowercase SHA-256 hex>","a":"<callsign>","t":"<ISO UTC milliseconds>"}`
+
+No extra keys are accepted. UUIDs are lowercase v4. Callsign follows message-author normalization and the 1–40 code-point limit. Time follows the message packet's canonical UTC millisecond format and 2020–2100 range. QR uses the existing 900-byte UTF-8 cap and the same camera/image controls.
+
+**Fingerprint:** serialize the original immutable message fields with the existing v1 `encodePacket` key order `v,id,k,a,b,t`, encode that exact JSON as UTF-8, calculate SHA-256, and render lowercase hexadecimal. It includes ID, type, author, body and creation time. It excludes local receive metadata and local status. No extra Unicode normalization is applied. Both source and received messages are already in the packet validator's canonical form.
+
+Acoustic receipt v2 is big-endian: `0xC2` (1 byte), receipt UUID (16), message UUID (16), SHA-256 raw bytes (32), creation epoch milliseconds (6), callsign UTF-8 byte length (1), callsign bytes, CRC-16/CCITT-FALSE (2). Overhead is 74 bytes. The existing 140-byte ggwave cap leaves 66 bytes for a callsign. The app checks that exact binary size before rendering a sound control or encoding. Oversize receipts remain QR-shareable. CRC, UTF-8 and length checks precede the same receipt validator used by QR. `src/lib/transfer.ts` dispatches both wire versions into the independent message and receipt validators; QR, sound playback, WAV export/import and microphone listening reuse the same controls.
+
+Database `chirrelay` version 2 adds an independently keyed `receipts` store and `by-messageId` index without rewriting version-1 messages. A receipt's ID is its deduplication key. Equal content is a duplicate; conflicting content under that ID is rejected. On each load and import the app compares stored receipt fingerprints against stored messages. Unmatched receipts remain stored for later reconciliation. Matching receipt text is displayed only for received receipts and does not mutate the message. A callsign is unverified, and a receipt does not mean a help request was resolved.
+
+The installed Kiro 1.0.437 extension supports the active legacy hook format: a nonempty `version` string (required by its runtime validator), `when.type: "userTriggered"` and `then.type: "askAgent"`. `.kiro/hooks/verify-chirrelay.kiro.hook` uses `version: "1"` and asks Kiro to run `npm run verify` without committing or pushing. The CLI has no hook-run command, so native execution is attempted through Kiro's **Start Hook** control. README records execution evidence separately from the hook configuration.
+
 ## Future design (not built)
 
 - **Multipart sound**: split longer packets into numbered frames. Not built; QR covers longer messages.
 - **Relay limits**: a hop count would need a new packet version, because packet v1 is immutable content only. Manual QR re-sharing already lets a message travel A to B to C.
-- **Ack**: a separate record type referencing `messageId`, applied idempotently.
 
 
 ## Testing

@@ -3,7 +3,7 @@ import { draftPacketSize, MAX_PACKET_BYTES } from './packet-format';
 export const KINDS = ['checkin', 'help'] as const;
 export type MessageKind = (typeof KINDS)[number];
 
-/** "local" = stored on this device. Relay/ack statuses are planned, not implemented. */
+/** "local" = stored on this device. Acknowledgement state is derived from independent receipts. */
 export type MessageStatus = 'local';
 /** Where this device got the message. Local metadata, never transferred. */
 export type MessageOrigin = 'created' | 'received';

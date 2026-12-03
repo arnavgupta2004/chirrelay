@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { crc16, encodeAcousticPacket } from '../src/lib/acoustic-packet';
 import { decodeRecording, encodeSignal, SIGNAL_RATE } from '../src/lib/sound';
 import { encodeWavFloat32, parseWav } from '../src/lib/wav';
+import { encodeTransferAcoustic, type TransferFields } from '../src/lib/transfer';
 
 export interface Fields {
   id: string;
@@ -71,8 +72,8 @@ export async function decodeWavFile(path: string): Promise<{ bytes: Uint8Array |
  * 16-bit PCM mono WAV for Chromium's --use-file-for-fake-audio-capture:
  * `leadSeconds` of silence, the signal, then 2 s of silence. Chromium loops the file.
  */
-export async function writeFakeMicWav(path: string, f: Fields | null, leadSeconds: number): Promise<void> {
-  const signal = f ? await encodeSignal(encodeAcousticPacket(f)) : new Float32Array(0);
+export async function writeFakeMicWav(path: string, f: TransferFields | null, leadSeconds: number): Promise<void> {
+  const signal = f ? await encodeSignal(encodeTransferAcoustic(f)) : new Float32Array(0);
   const total = Math.round(SIGNAL_RATE * leadSeconds) + signal.length + SIGNAL_RATE * 2;
   const data = Buffer.alloc(total * 2);
   const off = Math.round(SIGNAL_RATE * leadSeconds);

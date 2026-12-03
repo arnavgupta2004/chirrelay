@@ -1,0 +1,9 @@
+{
+  "name": "Verify Chirrelay",
+  "version": "1",
+  "when": { "type": "userTriggered" },
+  "then": {
+    "type": "askAgent",
+    "prompt": "From the Chirrelay repository root, run npm run verify. It runs npm test, npm run test:e2e, npm run build, and git diff --check. Report what actually ran and each exit status. Do not commit or push."
+  }
+}

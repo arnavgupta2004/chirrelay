@@ -86,11 +86,14 @@ User story: As a community member, I want to post a short check-in or help reque
 2. A message stores a hop count; messages with a hop count above a fixed limit (to be set in design) are not forwarded.
 3. Demo goal: a message created on device A appears on device C via device B with all three devices offline, with no duplicates on any device.
 
-## R8. Acknowledgement [Future]
+## R8. Acknowledgement receipts [Implemented in browser; real devices untested]
 
-1. A receiving device can create an acknowledgement referencing the original `id`.
-2. When the acknowledgement reaches the origin, the original message status changes from `local` or `relayed` to `acknowledged`.
-3. Duplicate acknowledgements leave the status unchanged.
+1. A receiving device can explicitly create a receipt with its own UUID v4 ID, the message ID, SHA-256 of canonical immutable message content, acknowledging callsign and creation time.
+2. Receipts use a version-2 QR packet or, when the encoded binary packet fits 140 bytes, sound playback, WAV export, microphone or WAV import. Version-1 messages remain readable.
+3. Receipts live in a separate IndexedDB store. Creating or importing one never changes immutable message content or its local status.
+4. The origin shows “Acknowledgement received — callsign not verified.” only when both message ID and fingerprint match. The UI must not imply verified identity, resolved help, or guaranteed delivery.
+5. Same-ID same-content receipts are duplicates; same-ID different-content receipts are conflicts and the stored receipt wins. Receipts without their original message are retained and reconciled on later message import. Wrong fingerprints never acknowledge.
+6. The offline browser journey A → B → C → B → A preserves original message and receipt IDs across generated WAV and QR transfers. Real-device sound and camera behavior remain untested.
 
 ## Non-goals for increment 1
 

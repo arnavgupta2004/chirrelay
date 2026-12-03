@@ -14,6 +14,13 @@ Repeat the sound attempt with several different short messages. Record each atte
 | | | | | | |
 | | | | | | |
 
-For a three-device relay, load A, B, and C online and wait for **Offline ready** on each. Disable their internet connectivity and reload. Create a message on A and note its ID. Transfer it to B by sound or QR. On B, open the received message and re-share it to C by either transport. Confirm C shows the exact same content and **same ID** after an offline reload. Record the transport used at each step and any failures.
+For a three-device round trip, load A, B, and C online and wait for **Offline ready** on each. Disable their internet connectivity and reload. Create a short message on A and note its ID. Transfer it to B by sound or QR. On B, open the received message and re-share it to C by either transport. Confirm C shows the exact same content and **same ID** after an offline reload.
+
+On C, press **Acknowledge this message**, enter a callsign, and press **Create acknowledgement**. Note the receipt ID. Share that receipt to B by QR or sound, then re-share the *same receipt* from B to A. On A, confirm the original card says **Acknowledgement received — callsign not verified.** Reload A while offline; confirm the original content, message ID, receipt ID, and acknowledgement remain. Try importing the same receipt again; it should report a duplicate. Record both return-trip transports and any failures. A receipt does not verify identity, prove delivery, or mean a help request was resolved.
+
+| Devices/browsers (A → B → C → B → A) | Outbound transports | Return transports | Message ID / receipt ID | Attempts | Successful round trips | Failure observations |
+| --- | --- | --- | --- | --- | --- | --- |
+| | | | | | | |
+| | | | | | | |
 
 Sound between physical speakers and microphones, physical camera scanning, and browsers beyond desktop Chromium remain unverified until these trials are performed. Chirrelay is a prototype and must not be relied on for emergencies.

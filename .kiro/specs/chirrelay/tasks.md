@@ -63,6 +63,21 @@ Not verified: real phones, physical cameras, and the 5-second transfer target (R
 
 Not verified: real speaker-to-microphone transfer on any device, in any room, at any distance or volume (task 21).
 
+## Increment 5: Pages prototype
+
+- [x] 27. Raster PNG icons (192/512), retained source artwork.
+- [x] GitHub Actions Pages deployment, `/chirrelay/` scope, offline navigation and safe release updates. Live URL is in README.
+
+## Increment 6: acknowledgement receipts
+
+- [x] 24. Independent version-2 receipts (R8), deterministic SHA-256, separate storage and version-1 message compatibility. ID and fingerprint matching derives acknowledgement text without mutating messages.
+- [x] Shared QR and acoustic controls, strict validation and exact 140-byte sound eligibility.
+- [x] Three independent offline contexts: A → WAV → B → QR → C → receipt WAV → B → receipt QR → A; stable IDs/content and acknowledgement after reload.
+- [x] Receipt-before-message reconciliation, duplicate/conflict handling, wrong fingerprints, malformed packets and oversize sound receipts.
+- [x] Receipt simulated microphone: receipt and duplicate, offline persistence, and track/context cleanup on success, duplicate, Stop and navigation. No physical-device trial.
+- [x] Four fast-check properties, 60 runs each, fixed seeds 20261201–20261204.
+- [x] Native Kiro 1.0.437 user-triggered verification hook actually ran through Start Hook on December 3. Execution reported exit 0: 124 unit/property tests, 46 browser tests, production build and diff check. Evidence: `docs/kiro-verification.md`.
+
 ## Future (not started; do not describe as working)
 
 - [ ] 19. QR manual test between two real phones with real cameras, record results (R5)
@@ -70,7 +85,5 @@ Not verified: real speaker-to-microphone transfer on any device, in any room, at
 - [ ] 37. Multipart sound for messages over 140 bytes
 - [ ] 22. Relay hop limit (needs packet v2) (R7)
 - [ ] 23. Three-device offline demo A to B to C on real devices (R7)
-- [ ] 24. Acknowledgement records and `acknowledged` status (R8)
 - [ ] 25. Browser tests in Firefox and WebKit; testing on real mobile devices
 - [ ] 26. Manual screen-reader testing (NVDA, VoiceOver, TalkBack)
-- [ ] 27. Raster PNG icons (192/512) for broader install support

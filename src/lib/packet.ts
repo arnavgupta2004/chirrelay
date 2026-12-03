@@ -13,8 +13,13 @@ export interface ValidPacket {
 
 export type DecodeResult = { ok: true; packet: ValidPacket } | { ok: false; reason: string };
 
-const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const ISO_MS_UTC = /^(\d{4})-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+export function validPacketTime(value: unknown): value is string {
+  if (typeof value !== 'string' || !ISO_MS_UTC.test(value)) return false;
+  const ms = Date.parse(value);
+  return !Number.isNaN(ms) && new Date(ms).toISOString() === value && +value.slice(0, 4) >= 2020 && +value.slice(0, 4) <= 2100;
+}
 const KEYS = ['a', 'b', 'id', 'k', 't', 'v'];
 
 const fail = (reason: string): DecodeResult => ({ ok: false, reason });
@@ -48,6 +53,11 @@ export function decodePacketText(text: string): DecodeResult {
   } catch {
     return fail('it does not contain Chirrelay data');
   }
+  return validateMessagePacket(o);
+}
+
+/** Validate a decoded wire object independently of QR or acoustic encoding. */
+export function validateMessagePacket(o: unknown): DecodeResult {
   if (typeof o !== 'object' || o === null || Array.isArray(o) || !('v' in o)) {
     return fail('it does not contain Chirrelay data');
   }

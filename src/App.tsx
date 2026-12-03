@@ -14,6 +14,8 @@ import { MessageStore } from './lib/store';
 import { useOfflineReady, useOnline } from './lib/pwa';
 import { receiveAcoustic, receiveBytes } from './lib/receive';
 import { ACOUSTIC_MAX_BYTES, acousticSize } from './lib/acoustic-packet';
+import { createReceipt, matchingReceiptIds as findMatchingReceiptIds, type Receipt } from './lib/receipt';
+import { transferSoundSize } from './lib/transfer';
 import { QrDialog } from './components/QrDialog';
 import { ReceivePanel } from './components/ReceivePanel';
 import { SoundDialog } from './components/SoundDialog';
@@ -31,6 +33,8 @@ const timeFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeSt
 export default function App() {
   const [store, setStore] = useState<MessageStore | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
+  const [matchingReceiptIds, setMatchingReceiptIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -40,8 +44,11 @@ export default function App() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [saveError, setSaveError] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
-  const [sharing, setSharing] = useState<Message | null>(null);
-  const [sounding, setSounding] = useState<Message | null>(null);
+  const [sharing, setSharing] = useState<Message | Receipt | null>(null);
+  const [sounding, setSounding] = useState<Message | Receipt | null>(null);
+  const [ackMessageId, setAckMessageId] = useState<string | null>(null);
+  const [ackCallsign, setAckCallsign] = useState('');
+  const [ackError, setAckError] = useState('');
   // One audio direction at a time on this device.
   const [sending, setSending] = useState(false);
   const [listening, setListening] = useState(false);
@@ -51,6 +58,12 @@ export default function App() {
   const uid = useId();
   const offlineReady = useOfflineReady();
   const online = useOnline();
+  const refresh = useCallback(async (db: MessageStore) => {
+    const [list, savedReceipts] = await Promise.all([db.list(), db.listReceipts()]);
+    setMessages(list);
+    setReceipts(savedReceipts);
+    setMatchingReceiptIds(await findMatchingReceiptIds(list, savedReceipts));
+  }, []);
 
   useEffect(() => {
     let opened: MessageStore | null = null;
@@ -58,10 +71,9 @@ export default function App() {
     (async () => {
       try {
         opened = await MessageStore.open();
-        const list = await opened.list();
+        await refresh(opened);
         if (cancelled) return opened.close();
         setStore(opened);
-        setMessages(list);
       } catch {
         if (!cancelled)
           setLoadError(
@@ -75,7 +87,7 @@ export default function App() {
       cancelled = true;
       opened?.close();
     };
-  }, []);
+  }, [refresh]);
 
   const onSubmit = useCallback(
     async (e: FormEvent) => {
@@ -96,7 +108,7 @@ export default function App() {
       }
       try {
         await store.add(result.message);
-        setMessages(await store.list());
+        await refresh(store);
         setBody('');
         setNotice(`${KIND_LABEL[result.message.kind]} posted and saved on this device.`);
         bodyRef.current?.focus();
@@ -104,28 +116,43 @@ export default function App() {
         setSaveError('The message could not be saved. Your text is still in the form. Try again.');
       }
     },
-    [kind, author, body, store],
+    [kind, author, body, store, refresh],
   );
 
   const onBytes = useCallback(
     async (bytes: Uint8Array) => {
       if (!store) throw new Error('Storage unavailable');
       const outcome = await receiveBytes(store, bytes);
-      if (outcome.type === 'added') setMessages(await store.list());
+      if (outcome.type === 'added') await refresh(store);
       return outcome;
     },
-    [store],
+    [store, refresh],
   );
 
   const onSoundBytes = useCallback(
     async (bytes: Uint8Array, via: 'audio-file' | 'microphone') => {
       if (!store) throw new Error('Storage unavailable');
       const outcome = await receiveAcoustic(store, bytes, via);
-      if (outcome.type === 'added') setMessages(await store.list());
+      if (outcome.type === 'added') await refresh(store);
       return outcome;
     },
-    [store],
+    [store, refresh],
   );
+
+  const acknowledge = async (message: Message) => {
+    if (!store || message.origin !== 'received') return;
+    setAckError('');
+    try {
+      const receipt = await createReceipt(message, ackCallsign);
+      await store.addReceipt(receipt);
+      await refresh(store);
+      setAckMessageId(null);
+      setAckCallsign('');
+      setNotice('Acknowledgement saved on this device. Share it back by QR or sound; callsign is not verified.');
+    } catch (error) {
+      setAckError(error instanceof Error ? error.message : 'Could not save acknowledgement.');
+    }
+  };
 
   const authorErr = `${uid}-author-err`;
   const bodyErr = `${uid}-body-err`;
@@ -143,7 +170,7 @@ export default function App() {
         <h1>Chirrelay</h1>
         <p className="lede">
           Post a short check-in or help request. It is stored on this device and kept after you
-          refresh. Pass messages to other devices by QR code.
+          refresh. Pass messages and acknowledgements to other devices by QR code or sound.
         </p>
         <ul className="badges" aria-label="App status">
           <li data-testid="network-status" className={online ? 'badge' : 'badge warn'}>
@@ -274,6 +301,24 @@ export default function App() {
                   <p className="origin">Created on this device.</p>
                 )}
                 <p className="id">ID {m.id}</p>
+                {receipts.filter((r) => r.messageId === m.id && matchingReceiptIds.has(r.id) && r.origin === 'received').map((r) => (
+                  <p key={r.id} className="banner ok" data-testid="ack-matched">
+                    Acknowledgement received — callsign not verified. From <bdi>{r.author}</bdi>.
+                  </p>
+                ))}
+                {m.origin === 'received' && !receipts.some((r) => r.messageId === m.id && r.origin === 'created') && (
+                  <div className="ack-create">
+                    {ackMessageId === m.id ? (
+                      <form onSubmit={(e) => { e.preventDefault(); void acknowledge(m); }}>
+                        <label htmlFor={`${uid}-ack-callsign`}>Your callsign for acknowledgement</label>
+                        <input id={`${uid}-ack-callsign`} value={ackCallsign} onChange={(e) => setAckCallsign(e.target.value)} maxLength={60} />
+                        {ackError && <p role="alert" className="err">{ackError}</p>}
+                        <button type="submit" className="btn btn-card">Create acknowledgement</button>
+                        <button type="button" className="btn btn-card" onClick={() => { setAckMessageId(null); setAckError(''); }}>Cancel</button>
+                      </form>
+                    ) : <button type="button" className="btn btn-card" onClick={() => { setAckMessageId(m.id); setAckCallsign(''); setAckError(''); }}>Acknowledge this message</button>}
+                  </div>
+                )}
                 {(() => {
                   const size = acousticSize(m.author, m.body);
                   const fits = size <= ACOUSTIC_MAX_BYTES;
@@ -311,16 +356,38 @@ export default function App() {
             ))}
           </ul>
         </section>
+        <section aria-label="Acknowledgements" className="panel">
+          <h2>Acknowledgements ({receipts.length})</h2>
+          <p className="note">An acknowledgement means someone acknowledged a message. It does not verify their callsign or mean a help request was resolved.</p>
+          <ul className="cards">
+            {receipts.map((r) => {
+              const size = transferSoundSize(r);
+              const original = messages.find((m) => m.id === r.messageId);
+              return <li key={r.id} className="card" data-testid="receipt-card">
+                <strong>Acknowledgement</strong>
+                <p>From <bdi>{r.author}</bdi> · callsign not verified</p>
+                <p>For message ID {r.messageId}</p>
+                <p>Receipt ID {r.id}</p>
+                <p>{matchingReceiptIds.has(r.id) ? 'Matches the original message content on this device.' : original ? 'Fingerprint does not match the stored message. No acknowledgement shown.' : 'Original message not on this device yet. Receipt retained for later matching.'}</p>
+                <p className="sound-fit" data-testid="sound-fit">{size <= ACOUSTIC_MAX_BYTES ? `Sound: fits (${size} of ${ACOUSTIC_MAX_BYTES} bytes)` : `Sound: too long (${size} of ${ACOUSTIC_MAX_BYTES} bytes). Share by QR.`}</p>
+                <div className="card-actions">
+                  <button type="button" className="btn btn-card" aria-label={`Show QR for acknowledgement ${r.id}`} onClick={() => setSharing(r)}>Show QR</button>
+                  {size <= ACOUSTIC_MAX_BYTES && <button type="button" className="btn btn-card" aria-label={`Send acknowledgement by sound ${r.id}`} onClick={() => setSounding(r)}>Send by sound</button>}
+                </div>
+              </li>;
+            })}
+          </ul>
+        </section>
       </main>
 
       <QrDialog
         message={sharing}
-        kindLabel={sharing ? KIND_LABEL[sharing.kind] : ''}
+        kindLabel={sharing ? ('messageId' in sharing ? 'Acknowledgement' : KIND_LABEL[sharing.kind]) : ''}
         onClose={() => setSharing(null)}
       />
       <SoundDialog
         message={sounding}
-        kindLabel={sounding ? KIND_LABEL[sounding.kind] : ''}
+        kindLabel={sounding ? ('messageId' in sounding ? 'Acknowledgement' : KIND_LABEL[sounding.kind]) : ''}
         listening={listening}
         onSendingChange={setSending}
         onClose={() => setSounding(null)}

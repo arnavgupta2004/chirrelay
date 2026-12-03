@@ -1,0 +1,18 @@
+Native Kiro execution UI text extracted with Windows UI Automation.
+Captured UTC: 2026-12-03T09:59:39.5947793Z
+Kiro 1.0.437; workspace: chirrelay; session: Verify Chirrelay Hook Execution.
+These are execution UI labels and result summaries, not a copy of the full command stdout.
+
+Execute hook: Verify Chirrelay
+npm run verify
+passed with exit code 0.
+npm test (Vitest)
+Passed. 7 files, 124 tests.
+npm run test:e2e (Playwright against the production build)
+Passed. 46 tests in about 1.8 minutes.
+npm run build (tsc --noEmit && vite build)
+Passed.
+git diff --check
+Passed. It reported no whitespace errors.
+git diff --check
+Git: I did not commit or push.

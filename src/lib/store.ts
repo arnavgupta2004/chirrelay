@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { isMessage, sameContent, type Message, type ReceivedVia } from './message';
 import type { ValidPacket } from './packet';
+import { isReceipt, sameReceipt, type Receipt, type ReceiptFields } from './receipt';
 
 interface ChirrelayDB extends DBSchema {
   messages: {
@@ -8,10 +9,15 @@ interface ChirrelayDB extends DBSchema {
     value: Message;
     indexes: { 'by-createdAt': string };
   };
+  receipts: {
+    key: string;
+    value: Receipt;
+    indexes: { 'by-messageId': string };
+  };
 }
 
 export const DB_NAME = 'chirrelay';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export type ImportResult =
   | { result: 'added'; message: Message }
@@ -34,10 +40,17 @@ export class MessageStore {
 
   static async open(name: string = DB_NAME): Promise<MessageStore> {
     const db = await openDB<ChirrelayDB>(name, DB_VERSION, {
-      upgrade(database) {
-        const store = database.createObjectStore('messages', { keyPath: 'id' });
-        store.createIndex('by-createdAt', 'createdAt');
+      upgrade(database, oldVersion) {
+        if (oldVersion < 1) {
+          const store = database.createObjectStore('messages', { keyPath: 'id' });
+          store.createIndex('by-createdAt', 'createdAt');
+        }
+        if (oldVersion < 2) {
+          const receipts = database.createObjectStore('receipts', { keyPath: 'id' });
+          receipts.createIndex('by-messageId', 'messageId');
+        }
       },
+      blocking() { db.close(); },
     });
     return new MessageStore(db);
   }
@@ -97,6 +110,33 @@ export class MessageStore {
 
   async count(): Promise<number> {
     return this.db.count('messages');
+  }
+
+  async addReceipt(receipt: Receipt): Promise<boolean> {
+    if (!isReceipt(receipt)) throw new Error('Invalid receipt record');
+    const tx = this.db.transaction('receipts', 'readwrite');
+    if (await tx.store.get(receipt.id)) { await tx.done; return false; }
+    await tx.store.add(receipt);
+    await tx.done;
+    return true;
+  }
+
+  async importReceipt(packet: ReceiptFields, now: Date = new Date(), via: ReceivedVia = 'qr'): Promise<{ result: 'added' | 'duplicate' | 'conflict'; receipt: Receipt }> {
+    const tx = this.db.transaction('receipts', 'readwrite');
+    const existing = await tx.store.get(packet.id);
+    if (existing) {
+      await tx.done;
+      return { result: sameReceipt(existing, packet) ? 'duplicate' : 'conflict', receipt: existing };
+    }
+    const receipt: Receipt = { ...packet, origin: 'received', receivedAt: now.toISOString(), receivedVia: via };
+    if (!isReceipt(receipt)) { tx.abort(); throw new Error('Invalid receipt record'); }
+    await tx.store.add(receipt);
+    await tx.done;
+    return { result: 'added', receipt };
+  }
+
+  async listReceipts(): Promise<Receipt[]> {
+    return (await this.db.getAll('receipts')).filter(isReceipt).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
   close(): void {

@@ -156,7 +156,7 @@ test.describe('malformed input is rejected and saves nothing', () => {
   const cases: [string, string, RegExp][] = [
     ['plain text QR', 'hello world', /not a valid Chirrelay code: it does not contain Chirrelay data/],
     ['URL QR', 'https://example.com/', /does not contain Chirrelay data/],
-    ['version 2', JSON.stringify({ ...ok, v: 2 }), /unsupported format version \(2\)/],
+    ['version 3', JSON.stringify({ ...ok, v: 3 }), /unsupported format version \(3\)/],
     ['bad UUID', JSON.stringify({ ...ok, id: 'not-a-uuid' }), /message ID is not a valid UUID/],
     ['bad timestamp', JSON.stringify({ ...ok, t: 'yesterday' }), /creation time is not valid/],
     ['unknown type', JSON.stringify({ ...ok, k: 'sos' }), /type is not "checkin" or "help"/],

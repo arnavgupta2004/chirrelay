@@ -15,6 +15,7 @@ Test the deployed prototype at **https://arnavgupta2004.github.io/chirrelay/**. 
 - **QR transfer.** Every message has a "Show QR" button that opens a dialog with the code, "Save QR image" and "Full screen". "Receive a message" scans with the camera, or reads a chosen image file in browsers without camera access or permission. Received messages can be shared again by QR.
 - **Sound transfer (short messages).** Messages whose sound packet is 140 bytes or less (113 bytes for the name and message together, e.g. 110 ASCII characters with a 3-letter name) have a "Send by sound" button. It plays an audible data signal made with [ggwave](https://github.com/ggerganov/ggwave), only after you press "Play sound", and can be cancelled. "Save sound as WAV" saves the exact signal. "Receive by sound" offers **Listen with microphone** and, separately, **Decode a sound file (WAV)**. The composer and each message show whether it fits in sound; longer messages stay QR-only.
 - Imports are validated strictly, by QR or sound alike. A repeated message is reported as a duplicate, also when it arrives by the other transport. A message whose ID is already stored with different content is reported as a conflict, and the stored message is kept.
+- **Acknowledgement receipts.** Someone with a received message can explicitly create a receipt with a callsign. The receipt has its own ID and references the original message ID and SHA-256 fingerprint. It can be re-shared by QR or, if its actual binary packet fits 140 bytes, by sound playback/WAV; both microphone and WAV import accept it. Receipts are stored independently, including when the original message has not arrived yet. A matching received receipt is shown on the original card as **“Acknowledgement received — callsign not verified.”** Neither callsign nor help resolution is verified.
 - Installable web app: manifest and a service worker that caches the app shell, including the QR libraries.
 - "Offline ready" indicator, shown only when a service worker controls the page and the shell files are in the cache. A separate indicator shows network status.
 - All fonts, scripts, styles and assets are local, including the ggwave WASM (embedded in its JavaScript chunk) and the microphone AudioWorklet. QR codes and sound signals are made and decoded on the device. The app makes no third-party requests and sends message contents nowhere. Microphone audio is not recorded or stored.
@@ -63,6 +64,20 @@ That is 27 bytes of overhead, leaving **113 bytes for the name and message toget
 
 With the name "Ada", the message can be up to 110 ASCII characters, 36 CJK characters or 27 emoji.
 
+## Receipt protocol (version 2)
+
+Message QR version 1 and acoustic `0xC1` remain compatible. A receipt QR packet uses strict JSON with key order `v,id,k,m,h,a,t`:
+
+```json
+{"v":2,"id":"9b2d6f0e-3c1a-4d8e-b7f5-2a6c9e1d4b3f","k":"receipt","m":"3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c","h":"<64 lowercase SHA-256 hex digits>","a":"Cam","t":"2026-12-01T10:05:00.000Z"}
+```
+
+`id` is the receipt UUID; `m` is the original message UUID; `h` fingerprints the original immutable message content; `a` is the acknowledging callsign; `t` is the receipt time. Fingerprint generation is deterministic: serialize the validated original message with the version-1 canonical key order `v,id,k,a,b,t`, take its UTF-8 bytes, then compute SHA-256 in lowercase hexadecimal. The fingerprint includes the original ID, kind, author, body and timestamp, but excludes local status and receive metadata. No extra Unicode normalization is applied. The receipt validator enforces lowercase UUID v4 IDs, a lowercase 64-digit digest, a normalized 1–40-character callsign, a canonical UTC millisecond time from 2020–2100, exact fields and the 900-byte QR cap.
+
+Acoustic receipts use `0xC2`, raw receipt UUID (16 bytes), message UUID (16), SHA-256 (32), time in milliseconds (6), callsign UTF-8 byte length (1), callsign and CRC-16 (2). Overhead is **74 bytes**, leaving 66 bytes for the callsign under ggwave's 140-byte limit. Oversized sound receipts remain QR-shareable. Transport encoding and validation are separate; both imports reach the same receipt validator and IndexedDB deduplication.
+
+The database upgrade adds a `receipts` store without rewriting messages. A receipt with the same ID and immutable fields is a duplicate; different fields under that ID are a conflict and cannot overwrite the first copy. Matching requires both original message ID and fingerprint. A wrong fingerprint cannot acknowledge a stored message. A receipt received first is retained and reconciled when the matching original message arrives. The message record never changes when receipts arrive.
+
 ## Verified
 
 Automated tests, run in Chromium (Playwright) against the production build served by `vite preview`.
@@ -82,7 +97,8 @@ QR transfer, using two independent browser contexts (separate storage and servic
 - A creates a Unicode help request (accents, CJK, Arabic, an emoji ZWJ sequence). A saves the QR through the real download link. B loads that image, shows the message as "Received by QR" and "Author name not verified", keeps it after an offline reload, and re-shares it. B's QR decodes to exactly the same bytes as A's. A loading B's code reports a duplicate and keeps "Created on this device".
 - Loading the same code twice reports a duplicate and leaves one copy, also after reload.
 - A forged code with an existing ID and a different body reports a conflict. The original stays, also after reload.
-- Rejected with a specific reason and nothing saved: plain-text QR, URL QR, version 2, bad UUID, bad timestamp, unknown type, extra field, oversize packet, image with no QR, and a file that is not an image.
+- Rejected with a specific reason and nothing saved: plain-text QR, URL QR, unsupported version 3, bad UUID, bad timestamp, unknown type, extra field, oversize packet, image with no QR, and a file that is not an image.
+- Version 2 is accepted only for a valid receipt; malformed version-2 receipts are rejected.
 - HTML in an imported author or body is shown as text. No elements are created and no script runs.
 - Capacity: a 40-character name with a 280-character ASCII message, the worst-case escaped ASCII message (750 bytes), and a 262-character CJK message (899 bytes) each transfer from A to B. A 263-character CJK message (902 bytes) is refused in the composer.
 - Camera: with Chromium's fake camera device playing a video of a QR code, "Scan with camera" decodes it while offline, saves the message and releases the camera. With camera permission not granted, the app says access was blocked and points to the image fallback. When `navigator.mediaDevices` is missing, only the image fallback is offered.
@@ -95,7 +111,7 @@ Sound transfer. These are three different levels of testing, and only the first 
    - B loads the WAV, shows "Received from a sound file" and "Author name not verified", and keeps the message after an offline reload.
    - B re-shares it by QR and A reports "You already have this message". Loading the WAV again on B is also a duplicate.
    - A forged WAV with the same ID and different text is a conflict, and the original stays.
-   - Each of these is rejected with a reason and nothing saved: unsupported version 2, damaged checksum, another app's ggwave data, a 160-byte payload that the library truncated, a 1 kHz tone, silence, a non-WAV file, and a file longer than 30 s.
+   - Each of these is rejected with a reason and nothing saved: unsupported version 3, damaged checksum, another app's ggwave data, a 160-byte payload that the library truncated, a 1 kHz tone, silence, a non-WAV file, and a file longer than 30 s.
    - HTML in a sound message is shown as text.
    - Unit tests also decode the signal after 16-bit quantization, resampling to 44.1 kHz, added noise and leading silence.
 2. **Simulated microphone.** Chromium's fake audio input plays a generated 16-bit WAV as if it were the microphone, while offline:
@@ -116,6 +132,14 @@ Accessibility checks:
 
 Unit tests (Vitest) cover validation, ID uniqueness, persistence, ordering, dedup, legacy records, the QR and sound packet formats, every strict-decoding rule, capacity boundaries, the WAV reader and writer, real ggwave encode/decode round trips, and import outcomes (added, duplicate, conflict) across transports.
 
+The receipt browser tests use **three independent offline contexts**: A creates a message, B receives its generated WAV, B sends its QR to C, C creates a receipt, B receives the generated receipt WAV, then B sends the same receipt by QR to A. The test checks stable IDs and exact content, matching acknowledgement after an offline reload, duplicate receipt handling, and receipt playback/cancellation. Other tests cover a receipt arriving before its message, a retained wrong fingerprint that never acknowledges, malformed QR/WAV packets, and a receipt too large for sound.
+
+Chromium's **simulated microphone** receives a generated receipt waveform, retains it and its matching acknowledgement after an offline reload, and reports a duplicate on a second reception. Instrumentation confirms microphone tracks and audio contexts are released on receipt, duplicate, Stop, and navigation (four started, four stopped/closed). These are software tests with files and fake audio input, not physical speaker-to-microphone or camera trials.
+
+Four bounded `fast-check` properties cover QR/acoustic packet round trips with Unicode, duplicate imports leaving records unchanged, receipt imports preserving original messages, and wrong fingerprints never matching, including receipt-before-message order. They use 60 runs each with fixed seeds `20261201`–`20261204`. Replay with `FC_SEED` and `FC_PATH` if a failure prints a shrink path.
+
+The acknowledgement increment's full verification passed on December 3, 2026: **124 unit/property tests**, including 240 generated property cases, **46 production-browser tests**, production build/type-check, and `git diff --check`. The full suite ran through the native Kiro verification hook described below.
+
 ## Limitations
 
 - **Sound has not been tested between real devices.** Speaker and microphone quality, distance, volume, room echo, background noise, phone audio processing, Bluetooth audio and screen-off behaviour are all untested. The 18-of-20 trial target in the requirements has not been attempted. Expect real-world reliability to be lower than in the simulated tests.
@@ -126,6 +150,7 @@ Unit tests (Vitest) cover validation, ID uniqueness, persistence, ordering, dedu
 - **Not tested on real phones or physical cameras.** Camera scanning was tested only with Chromium's fake camera, which feeds a perfectly sharp, steady image. Focus, glare, motion, low light, screen brightness and the 113×113 module codes near the size limit are untested with real lenses. The 5-second two-phone transfer target in the requirements is untested.
 - Browser tests run only in desktop Chromium. Firefox, Safari (including iOS) and Android browsers are not tested. iPhone Safari does not support element full screen, so the "Full screen" button is hidden there by design (not verified on a device).
 - Author names are not verified. Anyone can make a code with any name, and packets are not signed. The app says "Author name not verified" on received messages.
+- Acknowledging callsigns are not verified. Someone may forge a message or receipt, so an acknowledgement does not prove identity, delivery, or resolution. It only says a matching receipt was imported locally.
 - A conflict keeps whichever copy arrived first, which may not be the genuine one.
 - The first visit needs a network connection. Offline use works only after that.
 - The browser can clear or evict cached files and IndexedDB data (for example, when storage is low, when site data is cleared, or in private browsing). Messages can be lost.
@@ -135,7 +160,6 @@ Unit tests (Vitest) cover validation, ID uniqueness, persistence, ordering, dedu
 
 - Multipart sound for longer messages
 - Relay rules such as hop limits (manual QR re-sharing already lets a message travel A to B to C)
-- Acknowledgements
 
 The target demo is three disconnected devices relaying a short message. It has not been run on real devices.
 
@@ -145,7 +169,7 @@ GitHub Pages builds the lockfile with `npm ci` and `npm run build`, then deploys
 
 The production base, manifest start URL, and service-worker scope are `/chirrelay/`. The worker intercepts only this path and uses caches named for that scope. A release installs only when every precached file succeeds. It activates immediately and serves the new shell on reload, while retaining older assets for open tabs that still use earlier chunks. It never deletes IndexedDB messages or other apps' caches. Older shell caches accumulate until browser eviction or a user clears site data; clearing site data can also delete messages.
 
-Follow [the real-device test](docs/device-test.md) for two-device sound/QR trials and the three-device relay. Results are intentionally blank until a person runs them. The app remains a prototype: physical acoustic transfer, physical camera scanning, and mobile browser behavior are untested.
+Follow [the real-device test](docs/device-test.md) for two-device sound/QR trials and the three-device acknowledgement round trip. Results are intentionally blank until a person runs them. The app remains a prototype: physical acoustic transfer, physical camera scanning, and mobile browser behavior are untested.
 
 PNG installation icons (192 and 512 pixels) are rasterized locally from `public/icon.svg`, matching the interface's amber signal mark and dark background. To regenerate them with the Playwright Chromium browser installed, run `node scripts/generate-icons.mjs`.
 
@@ -175,6 +199,7 @@ Tests:
 npm test                          # unit tests
 npx playwright install chromium   # once, to download the test browser
 npm run test:e2e                   # builds, serves /chirrelay/ and runs browser tests
+npm run verify                     # unit, browser, build, git diff --check; no commit or push
 ```
 
 ## Project layout
@@ -183,6 +208,8 @@ npm run test:e2e                   # builds, serves /chirrelay/ and runs browser
 - `src/lib/packet-format.ts`, `src/lib/packet.ts`: QR packet encoding and strict decoding
 - `src/lib/qr.ts`: QR rendering and decoding (`qrcode`, `jsqr`, loaded on demand)
 - `src/lib/acoustic-packet.ts`: sound packet encoding and strict decoding
+- `src/lib/receipt.ts`, `src/lib/receipt-format.ts`, `src/lib/receipt-acoustic.ts`: receipt validation, canonical encoding and compact sound packet
+- `src/lib/transfer.ts`: dispatch of both packet versions into shared transport controls
 - `src/lib/sound.ts`: ggwave wrapper (signal generation and decoding)
 - `src/lib/wav.ts`: WAV writer and bounded reader
 - `src/lib/audio-io.ts`, `src/lib/mic-worklet.js`: playback and microphone listening
@@ -196,8 +223,9 @@ npm run test:e2e                   # builds, serves /chirrelay/ and runs browser
 - `e2e/`: Playwright browser tests
 - `.kiro/specs/chirrelay/`: requirements, design and tasks
 - `.kiro/steering/`: product and technical steering
+- `.kiro/hooks/verify-chirrelay.kiro.hook`: user-triggered verification prompt for Kiro's installed legacy hook format
 
-The spec and steering documents were written in Kiro as plain files. They were not produced with Kiro's interactive spec workflow.
+The specs and steering documents are tracked as plain files. They were not produced with Kiro's interactive spec workflow. The **Verify Chirrelay** user-triggered hook was actually run in Kiro 1.0.437 through its native **Start Hook** control on December 3, 2026. Its execution session ran `npm run verify`, reported exit 0 and all four checks passing, and did not commit or push. See [the execution record and captured UI evidence](docs/kiro-verification.md).
 
 ## License
 

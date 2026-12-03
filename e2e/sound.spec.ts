@@ -150,7 +150,7 @@ test.describe('sound transfer by WAV file between two offline devices', () => {
     await goOffline(B);
     const f = { id: '0f8fad5b-d9cb-469f-a165-70867728950e', kind: 'checkin', author: 'Ada', body: 'hi', createdAt: '2026-12-01T10:00:00.000Z' };
     const cases: [string, (p: string) => Promise<void> | void, RegExp][] = [
-      ['unsupported version', (p) => writeBytesWav(p, packetWithVersion(f, 2)), /unsupported sound format version \(2\)/],
+      ['unsupported version', (p) => writeBytesWav(p, packetWithVersion(f, 3)), /unsupported sound format version \(3\)/],
       ['damaged packet (bad checksum)', (p) => writeBytesWav(p, Object.assign(encodeAcousticPacket(f), { 26: 0x00 })), /checksum does not match/],
       ['another app\'s data', (p) => writeBytesWav(p, new TextEncoder().encode('hello from another app')), /does not contain Chirrelay data/],
       [

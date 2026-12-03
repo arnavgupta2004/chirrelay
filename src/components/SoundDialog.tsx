@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { ACOUSTIC_MAX_BYTES, acousticSize, encodeAcousticPacket } from '../lib/acoustic-packet';
+import { ACOUSTIC_MAX_BYTES } from '../lib/acoustic-packet';
 import { canPlay, playSignal, type Playback } from '../lib/audio-io';
-import type { Message } from '../lib/message';
+import { encodeTransferAcoustic, transferSoundSize, type TransferFields, isReceiptFields } from '../lib/transfer';
 import { encodeSignal, SIGNAL_RATE } from '../lib/sound';
 import { encodeWavFloat32 } from '../lib/wav';
 
 interface Props {
-  message: Message | null;
+  message: TransferFields | null;
   kindLabel: string;
   /** True while this device is listening on the microphone. */
   listening: boolean;
@@ -53,7 +53,7 @@ export function SoundDialog({ message, kindLabel, listening, onSendingChange, on
     setState({ s: 'preparing' });
     (async () => {
       try {
-        const packet = encodeAcousticPacket(message);
+        const packet = encodeTransferAcoustic(message);
         const samples = await encodeSignal(packet);
         url = URL.createObjectURL(new Blob([encodeWavFloat32(samples, SIGNAL_RATE) as Uint8Array<ArrayBuffer>], { type: 'audio/wav' }));
         if (!alive) return URL.revokeObjectURL(url);
@@ -102,7 +102,7 @@ export function SoundDialog({ message, kindLabel, listening, onSendingChange, on
     setState({ s: 'cancelled' });
   };
 
-  const size = message ? acousticSize(message.author, message.body) : 0;
+  const size = message ? transferSoundSize(message) : 0;
 
   return (
     <dialog
@@ -173,7 +173,7 @@ export function SoundDialog({ message, kindLabel, listening, onSendingChange, on
             {state.s === 'playing' && <p className="banner info">Playing… {state.left} s left. Keep the devices still.</p>}
             {state.s === 'finished' && (
               <p className="banner info">
-                Finished playing. This does not confirm the message arrived. Check the other device; if it shows nothing, try
+                Finished playing. This does not confirm the {isReceiptFields(message) ? 'acknowledgement' : 'message'} arrived. Check the other device; if it shows nothing, try
                 again closer or louder.
               </p>
             )}
