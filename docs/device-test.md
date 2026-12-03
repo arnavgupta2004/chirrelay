@@ -2,7 +2,7 @@
 
 ## Owner-reported checks
 
-The owner reports that the requested nearby-device checks passed. These are **user-reported physical-device results**, not measurements collected or independently observed by the agent.
+The owner reports that the requested nearby-device checks passed. These are **user-reported physical-device results**, not measurements collected or independently observed by automated tooling.
 
 | Check | Reported result | Supporting details |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ On C's **Board**, press **Acknowledge this message**, enter a callsign, and pres
 
 The owner-reported sound, camera, offline reload, acknowledgement return and persistence checks passed. Controlled distance/noise trials and broader physical-device/browser compatibility remain unverified. Chirrelay is a prototype and must not be relied on for emergencies.
 
-The agent did not operate physical devices. The following table is reserved for a future trial with recorded metadata; it does not replace the owner-reported evidence above.
+No automated tool operated physical devices. The following table is reserved for a future trial with recorded metadata; it does not replace the owner-reported evidence above.
 
 | Device A / browser | Device B / browser | Sound result | QR result | Distance / volume | Observations |
 | --- | --- | --- | --- | --- | --- |

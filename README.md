@@ -131,7 +131,7 @@ Sound transfer has three distinct evidence levels:
    - Denied permission is explained, and the WAV option stays available.
    - Changing destinations stops capture before sharing. While playing, listening remains blocked; closing the dialog releases playback and lets the user return to Receive.
    - The ggwave chunk and the worklet are in the offline cache and work after an offline reload.
-3. **User-reported physical checks.** The owner reports offline reload, physical sound transfer, camera QR scanning, acknowledgement return and persistence passed. Device models, browser versions, attempts, distance, volume and return transport are **not recorded**. The agent did not operate these devices. See [the device evidence](docs/device-test.md); no success rate or comprehensive field reliability is claimed.
+3. **User-reported physical checks.** The owner reports offline reload, physical sound transfer, camera QR scanning, acknowledgement return and persistence passed. Device models, browser versions, attempts, distance, volume and return transport are **not recorded**. No automated tool operated these devices. See [the device evidence](docs/device-test.md); no success rate or comprehensive field reliability is claimed.
 
 Playback (headless Chromium audio output): nothing plays before "Play sound"; status and "Cancel sound" work; when it ends the app says "This does not confirm the message arrived"; Escape closes the dialog, returns focus and closes the audio context. When AudioWorklet is missing, only the WAV option is offered.
 
@@ -151,7 +151,7 @@ Four bounded `fast-check` properties cover QR/acoustic packet round trips with U
 
 The acknowledgement increment's full verification passed on December 3, 2026: **124 unit/property tests**, including 240 generated property cases, **46 production-browser tests**, production build/type-check, and `git diff --check`. The full suite ran through the native Kiro verification hook described below.
 
-The product-design pass verifies all **54 production-browser cases**, including navigation, drafts, capture cleanup, offline persistence and the existing receipt round trip. Layouts at 320, 390, 768 and 1600px, all destinations and QR/sound dialogs were checked. Fifteen mobile/desktop screenshots were captured and visually reviewed; they use synthetic test content. No physical-device trial has been performed by the agent.
+The product-design pass verifies all **54 production-browser cases**, including navigation, drafts, capture cleanup, offline persistence and the existing receipt round trip. Layouts at 320, 390, 768 and 1600px, all destinations and QR/sound dialogs were checked. Fifteen mobile/desktop screenshots were captured and visually reviewed; they use synthetic test content. No physical-device trial was part of this automated pass.
 
 ## Limitations
 
