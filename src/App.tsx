@@ -294,7 +294,7 @@ export default function App() {
               </li>;
             })}</ul>
           </section>
-          <footer className="console-footer"><details><summary>About this coordination prototype</summary><p>Inspired by bulletin boards and acoustic modems. Not for emergencies; call your local emergency number. Callsigns are not verified. Real speaker-to-microphone reliability is still untested.</p><a href={`${import.meta.env.BASE_URL}THIRD-PARTY-NOTICES.txt`}>Third-party notices</a></details><span className="footer-wordmark">CHIRRELAY / STORE · CARRY · RELAY</span></footer>
+          <footer className="console-footer"><details><summary>About this coordination prototype</summary><p>Inspired by bulletin boards and acoustic modems. Not for emergencies; call your local emergency number. Callsigns are not verified. The owner reports physical transfer checks passed; controlled field reliability remains unverified.</p><a href={`${import.meta.env.BASE_URL}THIRD-PARTY-NOTICES.txt`}>Third-party notices</a></details><span className="footer-wordmark">CHIRRELAY / STORE · CARRY · RELAY</span></footer>
         </main>
       </div>
       <QrDialog message={sharing} kindLabel={sharing ? ('messageId' in sharing ? 'Acknowledgement' : KIND_LABEL[sharing.kind]) : ''} onClose={() => setSharing(null)} />

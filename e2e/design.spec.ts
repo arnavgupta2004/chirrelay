@@ -92,7 +92,8 @@ for (const width of [320, 390, 768, 1600]) {
 
 test('mobile and desktop visual review fixtures: empty, local/received, acknowledgement, Receive and dialogs', async ({ browser }, info) => {
   test.setTimeout(60_000);
-  const output = resolve('docs/screenshots/design');
+  // Keep reviewed historical captures stable during verification; refresh explicitly.
+  const output = resolve(process.env.CHIRRELAY_REFRESH_SCREENSHOTS === '1' ? 'docs/screenshots/design' : 'test-results/design-screenshots');
   mkdirSync(output, { recursive: true });
   // Synthetic data created through actual UI/QR imports, not seeded production activity.
   for (const [label, width, height] of [['mobile', 390, 844], ['desktop', 1600, 1000]] as const) {

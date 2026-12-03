@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 const commands = [
   ['npm', ['test']],
   ['npm', ['run', 'test:e2e']],
+  ['npm', ['run', 'test:compat']],
   ['npm', ['run', 'build']],
   ['git', ['diff', '--check']],
 ];

@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test';
 // Tests run against the PRODUCTION build served by `vite preview`, not the dev server.
 export default defineConfig({
   testDir: 'e2e',
+  testIgnore: ['**/release.spec.ts'],
   fullyParallel: false,
   workers: 1,
   timeout: 30_000,

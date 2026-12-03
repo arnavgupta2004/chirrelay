@@ -1,0 +1,35 @@
+Native Kiro final-release execution UI text extracted with Windows UI Automation.
+Captured UTC: 2026-12-03T11:33:28.5438367Z
+Kiro 1.0.437; workspace: chirrelay; native Start Hook invoked for Verify Chirrelay.
+These are native execution labels and result summaries, not a full stdout transcript.
+
+Execute hook: Verify Chirrelay
+npm run verify
+passed with exit code 0. I changed no files, and I didn't commit, push or tag.
+
+Step
+Result
+What ran
+
+npm test
+passed
+Vitest: 7 files, 124 tests
+
+npm run test:e2e
+passed
+Playwright on Chromium against the production build: 54 tests
+
+npm run test:compat
+passed
+9 tests: 3 on each of Chromium, Firefox and Playwright WebKit
+
+npm run build
+passed
+tsc --noEmit and vite build
+
+git diff --check
+passed
+Warnings only
+Chromium: version 159.0.8154.6.
+Firefox: version 159.0.
+WebKit: version 27.2. This is Playwright's WebKit build, not Safari on a device.

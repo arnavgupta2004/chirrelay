@@ -1,5 +1,32 @@
 # Chirrelay device test
 
+## Owner-reported checks
+
+The owner reports that the requested nearby-device checks passed. These are **user-reported physical-device results**, not measurements collected or independently observed by the agent.
+
+| Check | Reported result | Supporting details |
+| --- | --- | --- |
+| Offline reload | User-reported pass | Device models and browser versions not recorded |
+| Physical speaker-to-microphone message transfer | User-reported pass | Attempts, distance, volume and room conditions not recorded |
+| Camera QR scanning | User-reported pass | Devices, browsers, attempts and scan time not recorded |
+| Acknowledgement return | User-reported pass | Return transport not recorded |
+| Persistence | User-reported pass | Devices, browsers and test duration not recorded |
+
+| Trial metadata | Recorded value |
+| --- | --- |
+| Device A model / browser version | not recorded |
+| Device B model / browser version | not recorded |
+| Test date | not recorded |
+| Attempt counts / successful reception counts | not recorded |
+| Distance / volume | not recorded |
+| Acknowledgement-return transport | not recorded |
+
+No success rate can be calculated. These passes do not establish comprehensive field reliability, a controlled quiet/noisy-room result, a timed QR target, or compatibility across device models and mobile browsers. A physical three-device relay was not separately documented.
+
+Automated waveform/file tests generate and decode actual ggwave WAV signals and QR images. Simulated microphone/camera tests use Chromium fake capture devices. Both are distinct from the owner-reported physical checks above.
+
+## Reproduce and record controlled trials
+
 Use the HTTPS app on two devices (A and B). Record the browser and OS versions. Wait for **Offline ready** on both. Disable internet connectivity on both devices, then reload each and confirm **Offline ready** still appears.
 
 On A, open **Post**, create a short message and check **Short enough for sound**. It returns to **Board**. On B, open **Receive**; on mobile choose **Sound**, then **Listen with microphone** and allow access. Hold A near B, select **Send by sound → Play sound** on its Board card, then wait for B's result. On B, open **Board** and check exact author, content, type and ID (expand **Message details**). Reload offline and confirm it remains.
@@ -23,9 +50,9 @@ On C's **Board**, press **Acknowledge this message**, enter a callsign, and pres
 | | | | | | | |
 | | | | | | | |
 
-Sound between physical speakers and microphones, physical camera scanning, and browsers beyond desktop Chromium remain unverified until these trials are performed. Chirrelay is a prototype and must not be relied on for emergencies.
+The owner-reported sound, camera, offline reload, acknowledgement return and persistence checks passed. Controlled distance/noise trials and broader physical-device/browser compatibility remain unverified. Chirrelay is a prototype and must not be relied on for emergencies.
 
-The requested nearby-device trial has not been performed by the agent, which cannot operate physical devices in this environment. Record a person's actual observations here; keep these cells blank until then.
+The agent did not operate physical devices. The following table is reserved for a future trial with recorded metadata; it does not replace the owner-reported evidence above.
 
 | Device A / browser | Device B / browser | Sound result | QR result | Distance / volume | Observations |
 | --- | --- | --- | --- | --- | --- |

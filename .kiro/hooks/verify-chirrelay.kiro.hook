@@ -4,6 +4,6 @@
   "when": { "type": "userTriggered" },
   "then": {
     "type": "askAgent",
-    "prompt": "From the Chirrelay repository root, run npm run verify. It runs npm test, npm run test:e2e, npm run build, and git diff --check. Report what actually ran and each exit status. Do not commit or push."
+    "prompt": "From the Chirrelay repository root, run npm run verify. It runs npm test, npm run test:e2e, npm run test:compat (Chromium, Firefox, Playwright WebKit), npm run build, and git diff --check. Report what actually ran, the browser-engine results and each exit status. Do not commit, push, tag, or change files."
   }
 }

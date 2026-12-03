@@ -2,7 +2,9 @@
 
 An offline, store-and-forward community message board that revives the bulletin board system and the acoustic modem. Built for Kiroween 2026, Resurrection category.
 
-Test the deployed prototype at **https://arnavgupta2004.github.io/chirrelay/**. Wait for **Offline ready** before disconnecting. Real-device sound and camera transfer have not yet been tested.
+Test the deployed prototype at **https://arnavgupta2004.github.io/chirrelay/**. No login is needed. Wait for **Offline ready** before disconnecting. The owner reports physical-device checks passed; trial metadata was not recorded.
+
+[Judge walkthrough](docs/judge-guide.md) · [Device evidence](docs/device-test.md) · [Design and screenshots](docs/design.md) · [Actual Kiro usage](docs/kiro-verification.md) · [Submission audit](docs/submission-audit.md)
 
 > **Prototype disclaimer.** Chirrelay is an experiment in community coordination. It is not a replacement for emergency services. In an emergency, call your local emergency number. Do not rely on this software for safety.
 
@@ -11,15 +13,15 @@ Test the deployed prototype at **https://arnavgupta2004.github.io/chirrelay/**. 
 - **Board-first console.** Board, Post, Receive and Receipts have clear navigation, with a desktop side rail and reachable mobile bottom navigation. Drafts survive destination changes. Local/received origins and matching receipts are distinct; IDs, fingerprints and exact transfer sizes sit in expandable details. See [the design and reviewed screenshots](docs/design.md).
 - Post a check-in or help request. Name: 1 to 40 characters. Message: 1 to 280 characters (an emoji counts as one), and the QR packet must be 900 bytes or less. Character and sound-eligibility cues are immediate; exact byte counts are in Transfer size details.
 - Field-level validation errors. Focus moves to the first invalid field. Posting returns to Board with a save announcement.
-- Each message has a UUID and a creation time, and shows whether it was created on this device or received by QR.
+- Each message has a UUID and creation time, and shows whether it was created here or received by QR, WAV file or microphone. Full IDs and sizes are expandable details.
 - Messages are stored in the browser's IndexedDB. Adding an existing ID never overwrites it.
-- **QR transfer.** Every message has a "Show QR" button that opens a dialog with the code, "Save QR image" and "Full screen". "Receive a message" scans with the camera, or reads a chosen image file in browsers without camera access or permission. Received messages can be shared again by QR.
+- **QR transfer.** Board and Receipts cards have "Show QR", with image export and conditional full screen. Receive offers "Scan with camera" and a secondary "Use a QR image instead" fallback. Received packets can be shared onward.
 - **Sound transfer (short messages).** Messages whose sound packet is 140 bytes or less (113 bytes for the name and message together, e.g. 110 ASCII characters with a 3-letter name) have a "Send by sound" button. It plays an audible data signal made with [ggwave](https://github.com/ggerganov/ggwave), only after you press "Play sound", and can be cancelled. "Save sound as WAV" saves the exact signal. "Receive by sound" offers **Listen with microphone** and, separately, **Decode a sound file (WAV)**. The composer and each message show whether it fits in sound; longer messages stay QR-only.
 - Imports are validated strictly, by QR or sound alike. A repeated message is reported as a duplicate, also when it arrives by the other transport. A message whose ID is already stored with different content is reported as a conflict, and the stored message is kept.
 - **Acknowledgement receipts.** Someone with a received message can explicitly create a receipt with a callsign. The receipt has its own ID and references the original message ID and SHA-256 fingerprint. It can be re-shared by QR or, if its actual binary packet fits 140 bytes, by sound playback/WAV; both microphone and WAV import accept it. Receipts are stored independently, including when the original message has not arrived yet. A matching received receipt is shown on the original card as **“Acknowledgement received — callsign not verified.”** Neither callsign nor help resolution is verified.
 - Installable web app: manifest and a service worker that caches the app shell, including the QR libraries.
 - "Offline ready" indicator, shown only when a service worker controls the page and the shell files are in the cache. A separate indicator shows network status.
-- All fonts, scripts, styles and assets are local, including the ggwave WASM (embedded in its JavaScript chunk) and the microphone AudioWorklet. QR codes and sound signals are made and decoded on the device. The app makes no third-party requests and sends message contents nowhere. Microphone audio is not recorded or stored.
+- All fonts, scripts, styles and assets are local, including the ggwave WASM (embedded in its JavaScript chunk) and microphone AudioWorklet. QR codes and signals are made and decoded locally. The app does not upload message content to servers; explicit QR/sound transfers pass it nearby. Microphone audio is not recorded or stored.
 
 ## QR protocol (version 1)
 
@@ -81,7 +83,15 @@ The database upgrade adds a `receipts` store without rewriting messages. A recei
 
 ## Verified
 
-Automated tests, run in Chromium (Playwright) against the production build served by `vite preview`.
+Automated tests run against the production build at `/chirrelay/`. The full existing suite uses Chromium; essential release journeys also run in Firefox and Playwright WebKit.
+
+| Engine | Essential release cases | Scope |
+| --- | --- | --- |
+| Chromium 159.0.8154.6 | 3 passed | Offline profiles, actual WAV/QR, receipts, drafts, dialogs, unsupported-API fallbacks |
+| Firefox 159.0 | 3 passed | Same essential production journeys |
+| Playwright WebKit 27.2 | 3 passed | Same essential production journeys; not proof of real Safari/iPhone compatibility |
+
+The full Chromium suite covers 54 cases, including simulated microphone/camera capture and broader validation/accessibility checks. `npm run verify` runs unit/property tests, that suite, all nine engine compatibility cases, build/type-check and the diff check.
 
 The Pages increment runs all browser tests under `/chirrelay/`, verifies the PNG icons and notices, and tests two build releases with different chunk names. An old tab can still generate QR and WAV after the update, a reload keeps stored messages and loads the new release offline, an incomplete update keeps the working worker, and deleting a lazy sound chunk makes offline readiness false. Other sites' caches and requests remain outside the worker's scope.
 
@@ -105,7 +115,7 @@ QR transfer, using two independent browser contexts (separate storage and servic
 - Camera: with Chromium's fake camera device playing a video of a QR code, "Scan with camera" decodes it while offline, saves the message and releases the camera. With camera permission not granted, the app says access was blocked and points to the image fallback. When `navigator.mediaDevices` is missing, only the image fallback is offered.
 - The Show QR dialog opens with Enter, has focus inside, closes with Escape and returns focus to its button. "Full screen" makes the QR image the fullscreen element. The receive controls have accessible names and descriptions. At 320 px the dialog and receive panel fit with no horizontal overflow, and the QR image is about 266 px wide.
 
-Sound transfer. These are three different levels of testing, and only the first two have been done.
+Sound transfer has three distinct evidence levels:
 
 1. **WAV decoding (real generated waveform, from a file).** Two independent browser contexts, both offline after one online load:
    - A posts a Unicode help request ("Água ✓ 水 🙂 at gym" from "Zoë") and saves its WAV through "Save sound as WAV". The file is 32-bit float at 48 kHz, and the real library decodes it to the same packet in Node.
@@ -121,7 +131,7 @@ Sound transfer. These are three different levels of testing, and only the first 
    - Denied permission is explained, and the WAV option stays available.
    - Changing destinations stops capture before sharing. While playing, listening remains blocked; closing the dialog releases playback and lets the user return to Receive.
    - The ggwave chunk and the worklet are in the offline cache and work after an offline reload.
-3. **Real speaker to microphone: not tested.** No sound has been played through a speaker and picked up by a physical microphone.
+3. **User-reported physical checks.** The owner reports offline reload, physical sound transfer, camera QR scanning, acknowledgement return and persistence passed. Device models, browser versions, attempts, distance, volume and return transport are **not recorded**. The agent did not operate these devices. See [the device evidence](docs/device-test.md); no success rate or comprehensive field reliability is claimed.
 
 Playback (headless Chromium audio output): nothing plays before "Play sound"; status and "Cancel sound" work; when it ends the app says "This does not confirm the message arrived"; Escape closes the dialog, returns focus and closes the audio context. When AudioWorklet is missing, only the WAV option is offered.
 
@@ -145,13 +155,13 @@ The product-design pass verifies all **54 production-browser cases**, including 
 
 ## Limitations
 
-- **Sound has not been tested between real devices.** Speaker and microphone quality, distance, volume, room echo, background noise, phone audio processing, Bluetooth audio and screen-off behaviour are all untested. The 18-of-20 trial target in the requirements has not been attempted. Expect real-world reliability to be lower than in the simulated tests.
+- **Basic physical sound transfer is an owner-reported pass, with metadata not recorded.** Controlled distance/noise trials, phone audio processing, Bluetooth and screen-off behavior remain unverified. The 18-of-20 target cannot be evaluated without recorded attempts.
 - Sound carries one short message per transmission (140-byte packet, about 9 s at most). There is no multipart sound; longer messages need QR.
 - Sound is audible and anyone nearby with Chirrelay can receive it. It is not private.
-- The sound library on npm (ggwave 0.4.0, July 2022) is older than upstream (0.4.3). Its bindings use `new Function`, which a strict Content-Security-Policy would block.
+- The bundled sound library is ggwave 0.4.0 (July 2022). Its bindings use `new Function`, which a strict Content-Security-Policy would block.
 - The microphone stops listening after 2 minutes. Listening needs a secure context (HTTPS or localhost), like the camera.
-- **Not tested on real phones or physical cameras.** Camera scanning was tested only with Chromium's fake camera, which feeds a perfectly sharp, steady image. Focus, glare, motion, low light, screen brightness and the 113×113 module codes near the size limit are untested with real lenses. The 5-second two-phone transfer target in the requirements is untested.
-- Browser tests run only in desktop Chromium. Firefox, Safari (including iOS) and Android browsers are not tested. iPhone Safari does not support element full screen, so the "Full screen" button is hidden there by design (not verified on a device).
+- **Basic camera QR scanning is an owner-reported pass, with devices/browsers not recorded.** Controlled glare/motion/low-light trials, maximum-density codes and the 5-second target remain unverified.
+- Automated coverage includes Chromium, Firefox and Playwright WebKit. This does not establish broader physical-device compatibility or real Safari/iPhone behavior. The owner's browser versions were not recorded. Full screen is shown only when the browser advertises support.
 - Author names are not verified. Anyone can make a code with any name, and packets are not signed. The app says "Author name not verified" on received messages.
 - Acknowledging callsigns are not verified. Someone may forge a message or receipt, so an acknowledgement does not prove identity, delivery, or resolution. It only says a matching receipt was imported locally.
 - A conflict keeps whichever copy arrived first, which may not be the genuine one.
@@ -164,7 +174,7 @@ The product-design pass verifies all **54 production-browser cases**, including 
 - Multipart sound for longer messages
 - Relay rules such as hop limits (manual QR re-sharing already lets a message travel A to B to C)
 
-The target demo is three disconnected devices relaying a short message. It has not been run on real devices.
+The three-context offline demo is verified in automation. A physical three-device trial was not separately documented in the owner's report.
 
 ## Deployment and device testing
 
@@ -172,7 +182,7 @@ GitHub Pages builds the lockfile with `npm ci` and `npm run build`, then deploys
 
 The production base, manifest start URL, and service-worker scope are `/chirrelay/`. The worker intercepts only this path and uses caches named for that scope. A release installs only when every precached file succeeds. It activates immediately and serves the new shell on reload, while retaining older assets for open tabs that still use earlier chunks. It never deletes IndexedDB messages or other apps' caches. Older shell caches accumulate until browser eviction or a user clears site data; clearing site data can also delete messages.
 
-Follow [the real-device test](docs/device-test.md) for two-device sound/QR trials and the three-device acknowledgement round trip. Results are intentionally blank until a person runs them. The app remains a prototype: physical acoustic transfer, physical camera scanning, and mobile browser behavior are untested.
+Follow [the device guide](docs/device-test.md) for owner-reported passes and reproducible controlled trials. Missing metadata is marked "not recorded"; future controlled-trial rows remain blank. The app is a coordination prototype, with controlled field reliability and broader mobile compatibility unverified.
 
 PNG installation icons (192 and 512 pixels) are rasterized locally from `public/icon.svg`, matching the interface's amber signal mark and dark background. To regenerate them with the Playwright Chromium browser installed, run `node scripts/generate-icons.mjs`.
 
@@ -200,9 +210,10 @@ Tests:
 
 ```sh
 npm test                          # unit tests
-npx playwright install chromium   # once, to download the test browser
+npx playwright install chromium firefox webkit  # once, to download test engines
 npm run test:e2e                   # builds, serves /chirrelay/ and runs browser tests
-npm run verify                     # unit, browser, build, git diff --check; no commit or push
+npm run test:compat                # essential Chromium/Firefox/WebKit journeys
+npm run verify                     # unit, both browser suites, build, diff; no commit/push/tag
 ```
 
 ## Project layout
@@ -228,10 +239,12 @@ npm run verify                     # unit, browser, build, git diff --check; no 
 - `.kiro/steering/`: product and technical steering
 - `.kiro/hooks/verify-chirrelay.kiro.hook`: user-triggered verification prompt for Kiro's installed legacy hook format
 
-The specs and steering documents are tracked as plain files. They were not produced with Kiro's interactive spec workflow. The **Verify Chirrelay** user-triggered hook was actually run in Kiro 1.0.437 through its native **Start Hook** control on December 3, 2026. Its execution session ran `npm run verify`, reported exit 0 and all four checks passing, and did not commit or push. See [the execution record and captured UI evidence](docs/kiro-verification.md).
+The specs and steering documents are tracked as plain files, not products of Kiro's interactive spec workflow. The **Verify Chirrelay** hook was genuinely invoked through Kiro 1.0.437's native **Start Hook** control for the final implementation. It reported exit 0: 124 unit/property tests, 54 full Chromium cases, all 9 compatibility cases, build/type-check and diff check passed. Kiro did not edit tracked files, commit, push or tag. See [the execution record](docs/kiro-verification.md) and [captured release evidence](docs/kiro-release-evidence.txt).
+
+Actual Kiro evidence: [specs](.kiro/specs/chirrelay/), [steering](.kiro/steering/), [native hook](.kiro/hooks/verify-chirrelay.kiro.hook), [execution record](docs/kiro-verification.md), and [fixed-seed fast-check properties](src/lib/properties.test.ts). No interactive-spec, Crew, MCP or powers usage is claimed.
 
 ## License
 
 MIT. See `LICENSE`.
 
-Bundled dependencies and their licenses (ggwave MIT, jsQR Apache-2.0, qrcode MIT, React MIT, idb ISC) are listed with full license texts in `public/THIRD-PARTY-NOTICES.txt`, which ships with the build.
+Bundled dependencies and their licenses (ggwave MIT, jsQR Apache-2.0, qrcode/dijkstrajs MIT, React/React DOM/scheduler MIT, idb ISC) are disclosed in [third-party notices](public/THIRD-PARTY-NOTICES.txt), which ship with the build. The [submission audit](docs/submission-audit.md) distinguishes incorporated libraries from Chirrelay's protocol, storage and interface work.

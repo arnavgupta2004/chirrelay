@@ -43,7 +43,7 @@
   - Keyboard: dialog opens with Enter, Escape closes it, focus returns. axe clean with the dialog open and after a receive error. 320 px fits.
   - Test bugs fixed along the way: `getByLabel('Check-in')` also matched the new "Show QR for check-in…" buttons (now exact), and the board count included header badges.
 
-Not verified: real phones, physical cameras, and the 5-second transfer target (R5.6). See task 19.
+Historical at increment 3: physical checks and timing were unverified. The owner now reports basic camera QR checks passed; device/browser metadata and the 5-second target remain unrecorded/unverified.
 
 ## Increment 4: sound transfer (see design.md "Sound transfer")
 
@@ -61,7 +61,7 @@ Not verified: real phones, physical cameras, and the 5-second transfer target (R
   - **Simulated microphone (Chromium fake audio input playing a generated 16-bit WAV, offline):** "Signal detected", then received and shown as "Received by microphone"; listening again is a duplicate; one track started and one stopped, one audio context opened and closed, on success, on Stop and on navigation. Denied permission explained. While listening, Play sound is disabled.
   - **Playback (headless Chromium audio output):** nothing starts before Play; status, Cancel, "Finished playing. This does not confirm the message arrived."; Escape closes the dialog, returns focus and closes the audio context. axe clean and no overflow at 320 px.
 
-Not verified: real speaker-to-microphone transfer on any device, in any room, at any distance or volume (task 21).
+Historical at increment 4: sound was verified only through files and fake input. The owner now reports physical sound passed; attempts, devices, distance, volume and room conditions were not recorded. Controlled trials (task 21) remain unverified.
 
 ## Increment 5: Pages prototype
 
@@ -88,12 +88,21 @@ Not verified: real speaker-to-microphone transfer on any device, in any room, at
 - [x] 124 unit/property tests and all 54 production-browser cases verified; rendered contrast and four viewport sizes checked.
 - [x] 15 screenshots captured and visually reviewed. Rationale and capture index: `docs/design.md`.
 
-## Future (not started; do not describe as working)
+## Final release verification
 
-- [ ] 19. QR manual test between two real phones with real cameras, record results (R5)
+- [x] Owner-reported offline reload, physical sound, camera QR, acknowledgement return and persistence passes recorded separately from automation. Missing details marked "not recorded"; no success rate inferred.
+- [x] Essential production journeys passed in Chromium 159.0.8154.6, Firefox 159.0 and Playwright WebKit 27.2 (three cases per engine). Real Safari/iPhone compatibility is not inferred.
+- [x] Judge instructions, incorporated-library disclosure and public/MIT/tracked-file audit prepared.
+- [x] Native final-implementation hook actually invoked through Start Hook: exit 0, 124 unit/property tests, 54 Chromium cases, 9 essential engine cases, build and diff check. Evidence: `docs/kiro-release-evidence.txt`.
+
+The annotated release tag is created only after final verification, Pages deployment and live smoke checks pass.
+
+## Remaining controlled/compatibility work
+
+- [ ] 19. Recorded physical camera/device matrix and timed QR trials (basic camera scanning is an owner-reported pass; metadata not recorded).
 - [ ] 21. Real speaker-to-microphone test: 20 trials at 10 to 30 cm in a quiet room, plus a noisy room, record results (R6.9)
 - [ ] 37. Multipart sound for messages over 140 bytes
 - [ ] 22. Relay hop limit (needs packet v2) (R7)
-- [ ] 23. Three-device offline demo A to B to C on real devices (R7)
-- [ ] 25. Browser tests in Firefox and WebKit; testing on real mobile devices
+- [ ] 23. Documented physical three-device offline relay A to B to C (R7); not separately recorded in the owner's report.
+- [ ] 25. Broader physical-device/mobile-browser testing (essential automated Firefox/WebKit journeys now pass).
 - [ ] 26. Manual screen-reader testing (NVDA, VoiceOver, TalkBack)

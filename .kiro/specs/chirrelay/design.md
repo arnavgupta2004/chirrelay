@@ -206,8 +206,9 @@ Board/Post/Receive/Receipts are focused destinations; Board is the default. Desk
 
 Charcoal, warm amber and local SVG arcs evoke a revived bulletin board and acoustic modem. Ordinary text uses system sans-serif; callsigns, timestamps and details use monospace. Exact IDs, fingerprints and sizes are disclosures. Matching acknowledgements remain unverified receipts, not resolution or identity proof. Status and activity come only from real app state.
 
-See `docs/design.md` for rationale and 15 reviewed screenshots using synthetic test content. Verification checks rendered colours, 320/390/768/1600px layouts, keyboard navigation, drafts, capture cleanup, offline persistence, dialogs and the established round trip. Physical-device results remain unverified.
+See `docs/design.md` for rationale and reviewed synthetic screenshots. Verification checks rendered colours, layouts, keyboard navigation, drafts, capture cleanup, offline persistence, dialogs and the round trip. Basic physical checks are owner-reported passes; missing metadata and controlled reliability limits are in `docs/device-test.md`.
 
 - Vitest unit tests: validation rules, and store behavior (persistence across reopen, order, dedup, invalid record rejection) using `fake-indexeddb`. Contrast ratios are computed from `styles.css`.
 - Playwright (`e2e/`): the production build served by `vite preview`, in Chromium. Covers user journeys, offline behavior via `context.setOffline`, layout at 320 px and 1280 px, keyboard use, reduced motion, and axe-core scans.
-- Sound tests use three clearly separate levels: **WAV decoding** (the real generated waveform saved and decoded from a file), **simulated microphone** (Chromium's fake audio input playing a generated WAV), and **real speaker-to-microphone** (not done yet).
+- Evidence has three separate levels: actual generated waveform/file decoding, Chromium fake capture devices, and owner-reported physical checks. Metadata and controlled reliability limits are documented separately.
+- `playwright.compat.config.ts` runs essential production journeys in Chromium, Firefox and Playwright WebKit; engine automation does not establish real Safari/iPhone compatibility.

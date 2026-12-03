@@ -2,7 +2,7 @@
 
 Chirrelay is an offline, store-and-forward community message board inspired by bulletin board systems and acoustic modems. It is a prototype for community coordination. It is not a replacement for emergency services.
 
-Status key: **[Implemented]** built and covered by automated tests (unit tests, and since increment 2, Playwright browser tests against the production build in Chromium). **[Future]** not built; nothing in this repo claims it works.
+Status key: **[Implemented]** built and covered by automated tests: full Chromium coverage and essential Firefox/Playwright WebKit production journeys. Owner-reported physical passes are documented separately with missing metadata. **[Future]** not built; nothing in this repo claims it works.
 
 ## Glossary
 
@@ -68,7 +68,7 @@ User story: As a community member, I want to post a short check-in or help reque
 3. Received packets are validated strictly (version, field types and bounds, UUID, timestamp, type, size) and deduplicated by R4 before saving.
 4. Received messages are marked as received, with no claim that the author is verified, and can be shared again by QR.
 5. Receiving works by camera where the browser supports it, and by choosing an image file otherwise. Decoding happens on the device.
-6. [Untested] Target: transfer of a maximum-size message in 5 seconds or less in a manual test with two phones.
+6. [Unverified] Target: transfer of a maximum-size message in 5 seconds or less in a recorded manual test with two phones.
 
 ## R6. Acoustic transfer [Implemented, increment 4: single-part, short messages]
 
@@ -80,23 +80,23 @@ User story: As a community member, I want to post a short check-in or help reque
 6. A device cannot send and listen by sound at the same time.
 7. The exact generated signal can be saved as a WAV file, and a WAV file can be decoded instead of using the microphone. File import is labelled separately from live listening. Files are limited to 12 MB and 30 seconds, and decoding stops after 20 seconds of processing.
 8. A 16-bit CRC rejects damaged or truncated packets, in addition to ggwave's own error correction.
-9. [Untested] Target: at least 18 of 20 real speaker-to-microphone trials succeed at 10 to 30 cm in a quiet room.
+9. [Unverified] Target: at least 18 of 20 recorded real speaker-to-microphone trials succeed at 10 to 30 cm in a quiet room.
 10. A visible, non-audio alternative (R5) remains available.
 
-## R7. Relaying [Future]
+## R7. Relaying [Manual sharing implemented; automatic hop rules future]
 
 1. A device can forward stored messages it did not author to another device.
-2. A message stores a hop count; messages with a hop count above a fixed limit (to be set in design) are not forwarded.
+2. [Future] A hop-count protocol and automatic forwarding limits are not implemented.
 3. Demo goal: a message created on device A appears on device C via device B with all three devices offline, with no duplicates on any device.
 
-## R8. Acknowledgement receipts [Implemented in browser; real devices untested]
+## R8. Acknowledgement receipts [Implemented; owner-reported return/persistence passes]
 
 1. A receiving device can explicitly create a receipt with its own UUID v4 ID, the message ID, SHA-256 of canonical immutable message content, acknowledging callsign and creation time.
 2. Receipts use a version-2 QR packet or, when the encoded binary packet fits 140 bytes, sound playback, WAV export, microphone or WAV import. Version-1 messages remain readable.
 3. Receipts live in a separate IndexedDB store. Creating or importing one never changes immutable message content or its local status.
 4. The origin shows “Acknowledgement received — callsign not verified.” only when both message ID and fingerprint match. The UI must not imply verified identity, resolved help, or guaranteed delivery.
 5. Same-ID same-content receipts are duplicates; same-ID different-content receipts are conflicts and the stored receipt wins. Receipts without their original message are retained and reconciled on later message import. Wrong fingerprints never acknowledge.
-6. The offline browser journey A → B → C → B → A preserves original message and receipt IDs across generated WAV and QR transfers. Real-device sound and camera behavior remain untested.
+6. The offline browser journey A → B → C → B → A preserves IDs across generated WAV and QR transfers. The owner reports basic physical sound, camera, acknowledgement return and persistence passes; devices, browsers, attempts and return transport were not recorded. Controlled reliability remains unverified.
 
 ## Non-goals for increment 1
 
